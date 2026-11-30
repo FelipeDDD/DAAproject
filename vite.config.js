@@ -4,9 +4,21 @@ import { REALTIME_CONFIG } from './src/realtime/config.js';
 import { combatBalancePlugin } from './scripts/combat-balance-vite.mjs';
 import { combatSkillCatalogPlugin } from './scripts/combat-skill-catalog-vite.mjs';
 import { swampSpawnsPlugin } from './scripts/swamp-spawns-vite.mjs';
+import { localJsonPlugin } from './scripts/local-json-vite.mjs';
+import { PREVIEW_ROUTE, PREVIEW_TOKEN } from './src/vfx/lab/previewRoute.js';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 
 export default defineConfig({
-  plugins: [combatBalancePlugin(),combatSkillCatalogPlugin(),swampSpawnsPlugin()],
+  plugins: [combatBalancePlugin(),combatSkillCatalogPlugin(),swampSpawnsPlugin(),
+    localJsonPlugin({name:'local-vfx-preview',route:PREVIEW_ROUTE,tokenHeader:PREVIEW_TOKEN,
+      file:['src','vfx','lab','previewSettings.json'],
+      async validate(data,root){
+        // Loading the catalog at request time keeps editable balance files out of Vite's config watcher.
+        const schema=pathToFileURL(join(root,'src','vfx','lab','previewSettings.js'));
+        const {validatePreviewSettings}=await import(schema.href);
+        return validatePreviewSettings(data);
+      }})],
   build: {
     rollupOptions: {
       input: {
@@ -16,6 +28,7 @@ export default defineConfig({
     },
   },
   server: {
+    port: 6300,
     // Temporary Quick Tunnel testing; opt in only in the Vite terminal.
     allowedHosts: process.env.VITE_QUICK_TUNNEL === 'true' ? ['.trycloudflare.com'] : [],
     // In Quick Tunnel mode, share the Vite hostname for both the UI and Convex.

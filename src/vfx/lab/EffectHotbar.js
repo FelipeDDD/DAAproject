@@ -3,25 +3,21 @@ import { labSheets as sheets } from './sheetCatalog.js';
 const icons={
   'fire-zone':'meteor','fire-ring':'blast','campfire-ground':'ember','spirit-ground':'venom',
   'healing-ground':'blessing','frost-ground':'frost',chain:'bolt',portal:'gate',
-  cleaver:'pfx-cleave',flurry:'pfx-ice-daggers',lash:'pfx-whip',drain:'pfx-charge',
+  cleaver:'pfx-cleave',flurry:'pfx-ice-daggers',lash:'pfx-whip',drain:'blood-drop',
+  'sacred-ground':'blessing','healing-beam':'ray',
 };
 
-export function bankShortcut(event){
-  if(event.defaultPrevented||event.repeat||event.isComposing||event.ctrlKey||event.altKey||
-    event.metaKey||event.shiftKey||event.target?.isContentEditable||
-    event.target?.closest?.('input,textarea,select,[role="textbox"]'))return null;
-  if(event.key==='PageUp')return {step:-1};
-  if(event.key==='PageDown')return {step:1};
-  if(/^[0-9]$/.test(event.key))return {slot:(Number(event.key)+9)%10};
-  return null;
-}
-
 export function thumbnail(document,name){
+  const icon=document.createElement('span');
+  if(name==='blood-drop'||name==='windstep-boot'){
+    icon.className='slot-art combat-'+name;
+    icon.setAttribute('aria-hidden','true');
+    return icon;
+  }
   const {width,height,frameMs,poster}=sheets[name];
   const [frame,x,y,w,h]=poster;
   const columns=Math.min(8,frameMs.length);
   const scale=Math.min(42/w,32/h,2);
-  const icon=document.createElement('span');
   icon.className='slot-art';
   icon.style.width=w*scale+'px';
   icon.style.height=h*scale+'px';
@@ -32,88 +28,67 @@ export function thumbnail(document,name){
   return icon;
 }
 
-export function mountEffectHotbar(controls,banks,effects,{activate,selectEffect,signal}){
-  const {hotbar,select}=controls;
-  const document=hotbar.ownerDocument;
-  let bank=0,active=null;
-  const selections=banks.map(entry=>entry.slots[0]);
-  const buttons=banks.map((entry,i)=>{
+export function effectMatches(effect,query){
+  return [effect.label,...Object.keys(effect.variants??{})]
+    .some(name=>name.toLowerCase().includes(query.trim().toLowerCase()));
+}
+
+export function effectThumbnail(document,{id,effect}){
+  const art=icons[id]??effect?.icon??effect?.variants?.Original?.find(clip=>clip.sheet)?.sheet;
+  return art?thumbnail(document,art):document.createElement('span');
+}
+
+// Most playable skills reuse their sequence directly. Fire Ring shares the
+// procedural renderer instead, so its relationship is explicit here.
+export function libraryItems(effects,skills){
+  const items=Object.entries(effects).map(([id,effect])=>({id,effect,label:effect.label}));
+  for(const skill of Object.values(skills)){
+    const item=items.find(({id,effect})=>effect===skill.effect||(skill.id==='fire-ring'&&id==='fire-ring'));
+    if(item)Object.assign(item,{skillId:skill.id,label:skill.name});
+    else items.push({id:skill.id,skillId:skill.id,label:skill.name});
+  }
+  return items;
+}
+
+export function mountEffectLibrary({library,search,empty},items,{selectItem,status,signal}){
+  const document=library.ownerDocument,filters=document.getElementById('library-filters');
+  let selected,filter='all';
+  const cards=items.map(item=>{
+    const {id,effect,label}=item;
     const button=document.createElement('button');
     button.type='button';
-    button.textContent=(i+1)+' · '+entry.label;
-    button.addEventListener('click',()=>switchBank(i),{signal});
-    return button;
+    button.className='effect-slot';
+    button.dataset.item=id;
+    button.style.setProperty('--accent',effect?.color??'#e7bf88');
+    const icon=effectThumbnail(document,item);
+    const name=document.createElement('span');
+    name.textContent=label;
+    button.append(icon,name);
+    button.addEventListener('click',()=>{
+      selected=item;
+      refresh();
+      selectItem(item,icon.cloneNode(true));
+    },{signal});
+    return {item,button};
   });
-  controls.banks.replaceChildren(...buttons);
-  function markSlots(){
-    for(const button of hotbar.children){
-      button.setAttribute('aria-pressed',String(button.dataset.id===select.value));
-      button.classList.toggle('is-active',button.dataset.id===active);
+  function refresh(){
+    const query=search.value.trim().toLowerCase();
+    for(const {button,item} of cards){
+      const matches=item.label.toLowerCase().includes(query)||(item.effect&&effectMatches(item.effect,query));
+      button.hidden=!matches||(filter!=='all'&&status(item.id)!==filter);
+      button.setAttribute('aria-pressed',String(item===selected));
     }
+    empty.hidden=cards.some(({button})=>!button.hidden);
   }
-  function render(){
-    buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===bank)));
-    const slots=banks[bank].slots;
-    select.replaceChildren(...slots.map(id=>new Option(effects[id].label,id)));
-    select.value=selections[bank];
-    hotbar.replaceChildren(...slots.map((id,index)=>{
-      const effect=effects[id];
-      const button=document.createElement('button');
-      button.type='button';
-      button.className='effect-slot';
-      button.dataset.id=id;
-      button.style.setProperty('--accent',effect.color??'#e7bf88');
-      const key=(banks[bank].keys??'1234567890')[index];
-      button.setAttribute('aria-keyshortcuts',key);
-      const shortcut=document.createElement('kbd');
-      shortcut.textContent=key;
-      const art=icons[id]??effect.variants?.Original.find(clip=>clip.sheet)?.sheet;
-      const label=document.createElement('span');
-      label.textContent=effect.label;
-      button.append(shortcut,art?thumbnail(document,art):document.createElement('span'),label);
-      return button;
-    }));
-    markSlots();
-  }
-  function switchBank(index){
-    if(bank===index)return;
-    bank=index;
-    active=null;
-    render();
-    selectEffect();
-  }
-  function choose(id){
-    selections[bank]=select.value=id;
-    selectEffect();
-    markSlots();
-  }
-  function cast(id){
-    if(select.value!==id)choose(id);
-    activate(id);
-  }
-  select.addEventListener('change',()=>choose(select.value),{signal});
-  hotbar.addEventListener('click',event=>{
-    const id=event.target.closest('button')?.dataset.id;
-    if(id)cast(id);
+  filters.addEventListener('click',event=>{
+    const choice=event.target.closest('[data-filter]');
+    if(!choice)return;
+    filter=choice.dataset.filter;
+    for(const b of filters.children)b.setAttribute('aria-pressed',String(b===choice));
+    refresh();
   },{signal});
-  render();
-  return {
-    onKey(event){
-      const action=bankShortcut(event);
-      if(!action)return;
-      event.preventDefault();
-      if(action.step)switchBank((bank+action.step+banks.length)%banks.length);
-      else{
-        const key=String((action.slot+1)%10);
-        const index=(banks[bank].keys??'1234567890').indexOf(key);
-        if(index>=0)cast(banks[bank].slots[index]);
-      }
-    },
-    showActive(id){
-      if(id===active)return;
-      active=id;
-      markSlots();
-    },
-    destroy(){hotbar.replaceChildren();controls.banks.replaceChildren();},
-  };
+  library.replaceChildren(...cards.map(({button})=>button));
+  search.addEventListener('input',refresh,{signal});
+  (cards.find(({item})=>item.skillId==='cleaver')??cards[0]).button.click();
+  return {refresh};
 }

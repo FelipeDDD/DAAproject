@@ -10,18 +10,12 @@ import { groundFire } from './groundFire.js';
 import { createFireRingView,FIRE_RING_ART_MS } from './fireRingVisual.js';
 import * as spiritFlame from './vendor/pixelfx/fx/fire/spirit-flame.js';
 import { sequenceEffects } from './sequenceEffects.js';
+import { healingSkillEffects } from './healingSkillVisuals.js';
+import { tacticalEffects } from './tacticalSkills.js';
 
 const zone=SKILL_DEFAULTS['fire-zone'];
 const defaultCastRange=zone.maxRangeTiles*zone.tileSize;
 const groundFireDuration=5000;
-export const LAB_BANKS=Object.freeze([
-  {label:'Essentials',slots:['fire-zone','fire-ring','campfire-ground','spirit-ground','healing-ground',
-    'frost-ground','fire-impact','ice-shards','hit-spark','smoke-burst']},
-  {label:'Attacks',slots:['fireball','meteor','chain','slash','shadow-strike','lance','slam','beam','explosion','poison-shot']},
-  {label:'Area & support',keys:'134567890',slots:['sanctuary','portal','cloud','tornado','shield','blizzard','spirits','tempest','vortex']},
-  {label:'Pixelfx Experiments',keys:'123467890',slots:['cleaver','flurry','lash','drain','tesla','snare','skulls','beacon','sporecap']},
-]);
-
 function persistentGroundFire(label,source,count,spread){
   const effect=groundFire(source,{count,spread});
   return {
@@ -54,22 +48,6 @@ function persistentArea(label,style,{castRangePx,areaRadiusPx,durationMs}){
 }
 
 export const LAB_EFFECTS=Object.freeze({
-  ...sequenceEffects,
-  // Candidate for a one-shot fire burst skill. Sustained ground fire is a separate effect.
-  'fire-ring':{
-    label:'PixelFX Fire Ring',
-    durationMs:FIRE_RING_ART_MS,
-    aim:'pointer',
-    castRangePx:defaultCastRange,
-    timing:{mode:'playback',defaultMs:3000,minMs:500,maxMs:8000,stepMs:50,
-      hint:`Original: ${FIRE_RING_ART_MS} ms · changes playback speed.`},
-    preparation:{
-      durationMs:1500,
-      create:(scene,anchor,_nearest,player)=>new CastingSparks(scene,player,anchor),
-      release:{durationMs:85,create:(scene,anchor,_nearest,player)=>new CastingFlash(scene,player,anchor)},
-    },
-    create:(scene,anchor,nearest)=>createFireRingView(scene,anchor,nearest,{reach:zone.radius}),
-  },
   'fire-zone':{
     label:'Current Fire Zone',
     durationMs:zone.telegraphMs+zone.durationMs,
@@ -86,6 +64,21 @@ export const LAB_EFFECTS=Object.freeze({
         destroy(){view.destroy();},
       };
     },
+  },
+  // Candidate for a one-shot fire burst skill. Sustained ground fire is a separate effect.
+  'fire-ring':{
+    label:'PixelFX Fire Ring',
+    durationMs:FIRE_RING_ART_MS,
+    aim:'pointer',
+    castRangePx:defaultCastRange,
+    timing:{mode:'playback',defaultMs:3000,minMs:500,maxMs:8000,stepMs:50,
+      hint:`Original: ${FIRE_RING_ART_MS} ms · changes playback speed.`},
+    preparation:{
+      durationMs:1500,
+      create:(scene,anchor,_nearest,player)=>new CastingSparks(scene,player,anchor),
+      release:{durationMs:85,create:(scene,anchor,_nearest,player)=>new CastingFlash(scene,player,anchor)},
+    },
+    create:(scene,anchor,nearest)=>createFireRingView(scene,anchor,nearest,{reach:zone.radius}),
   },
   'campfire-ground':{
     label:'Campfire Ground',
@@ -111,4 +104,7 @@ export const LAB_EFFECTS=Object.freeze({
   'frost-ground':persistentArea('Frost Ground',frostGround,{
     castRangePx:160,areaRadiusPx:72,durationMs:4000,
   }),
+  ...sequenceEffects,
+  ...healingSkillEffects,
+  ...tacticalEffects,
 });

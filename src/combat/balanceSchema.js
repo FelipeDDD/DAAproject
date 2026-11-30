@@ -5,13 +5,14 @@ import { DAMAGE_PERCENT } from './damageScaling.js';
 export { original };
 export const BALANCE_ROUTE='/__combat-balance';
 export const BALANCE_FORMAT='daa-combat-balance-v1';
-const proportions=new Set(['criticalChance','feintChance','chance','castSpeed','enterRatio','exitRatio','blockFraction','healFraction']);
+const proportions=new Set(['criticalChance','stunChance','feintChance','chance','castSpeed','enterRatio','exitRatio','blockFraction','healFraction']);
 const timed=/(?:Ms|^ms)$|^(cast|cooldown|sharedCooldown|lifetime)$/;
 const distance=/range|distance|radius|padding|^recoil$|hysteresis/i;
 const newSlimeFields=['damagePercent','jumpDamage','projectileDamage','contactDamage'];
 
 function bounds(path){
   const key=path.at(-1);
+  if(path[1]==='temporary-obstacle'&&(key==='width'||key==='height'))return {min:8,max:72,unit:'px',integer:true};
   if(key==='damagePercent'){
     const {min,max,step}=DAMAGE_PERCENT;
     return {min,max,step,unit:'%',integer:true};
@@ -19,6 +20,8 @@ function bounds(path){
   if(proportions.has(key))return {min:key==='castSpeed'&&path[1]!=='fire-ring'?0.01:0,max:1,unit:'%',factor:100};
   if(key==='recoveryDamageMultiplier')return {min:1,max:4,unit:'%',factor:100};
   if(key==='maxHeal')return {min:0,max:1000,unit:'HP',integer:true};
+  if(key==='capacity')return {min:1,max:1000,unit:'HP',integer:true};
+  if(key==='boostPercent')return {min:1,max:200,unit:'%',integer:true};
   if(key==='percent')return {min:0,max:100,unit:'%'};
   if(timed.test(key)){
     const allowZero=key==='trackingMs'||(key==='recoveryMs'&&path[1]==='healing-parry')||
@@ -48,11 +51,20 @@ export const balanceValue=(data,path)=>path.reduce((object,key)=>object[key],dat
 export function normalizeBalance(data){
   const player=data?.michael;
   if(player&&typeof player==='object'&&!Array.isArray(player)){
-    const missing=['fire-ring','tesla','healing-parry'].filter(id=>!Object.hasOwn(player,id));
+    const missing=['fire-ring','tesla','healing-parry','sacred-ground','healing-beam',
+      'twin-awl','tripwire','shard-mantle','windstep','defensive-ground','projectile-reflection',
+      'temporary-obstacle','null-bell'].filter(id=>!Object.hasOwn(player,id));
     if(missing.length){
       data={...data,michael:{...player,...Object.fromEntries(missing.map(id=>[id,structuredClone(original.michael[id])]))}};
     }
     const ring=data.michael['fire-ring'];
+    for(const [id,keys] of [['twin-awl',['critical','criticalChance']],['tripwire',['stunChance','stunMs']]]){
+      const current=data.michael[id];
+      if(!current||typeof current!=='object'||Array.isArray(current))continue;
+      const missing=keys.filter(key=>!Object.hasOwn(current,key));
+      if(missing.length)data={...data,michael:{...data.michael,[id]:{...current,
+        ...Object.fromEntries(missing.map(key=>[key,original.michael[id][key]]))}}};
+    }
     if(ring&&typeof ring==='object'&&!Array.isArray(ring)&&!Object.hasOwn(ring,'castSpeed')){
       data={...data,michael:{...data.michael,'fire-ring':{...ring,castSpeed:original.michael['fire-ring'].castSpeed}}};
     }
@@ -85,6 +97,9 @@ export function validateBalance(data){
     if(step&&(value-min)%step) return path.join('.')+' must use increments of '+step+'.';
   }
   const {michael,slimes:{special},snake:{diagonalChase},frog}=data;
+  for(const id of ['sacred-ground','healing-beam']){
+    if(michael[id].tickMs>michael[id].durationMs)return id+' tick interval cannot exceed its duration.';
+  }
   if(michael.drain.bands.some((band,i,bands)=>i&&band.range<=bands[i-1].range))return 'Life Steal range bands must increase.';
   if(special.homing.trackingMs>special.homing.lifetime)return 'Homing tracking time cannot exceed projectile lifetime.';
   if(!(special.engageRange<=special.retreatRange&&special.retreatRange<=special.maxRange))

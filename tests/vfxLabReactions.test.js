@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cropReactionActor } from '../src/vfx/lab/reactionActor.js';
-import { REACTIONS } from '../src/vfx/lab/targetReactions.js';
+import { REACTIONS,TargetReactions } from '../src/vfx/lab/targetReactions.js';
 import { createFrame,clearFrame,createFx } from '../src/vfx/lab/vendor/pixelfx/core/index.js';
 import { LAB_EFFECTS } from '../src/vfx/lab/effects.js';
 import { grovePulse } from '../src/vfx/lab/SheetSequence.js';
@@ -35,6 +35,25 @@ test('approved defaults retain the original smoke option, cold melee and native 
   assert.deepEqual(Object.keys(LAB_EFFECTS.flurry.variants),['Original']);
   assert.equal(LAB_EFFECTS.flurry.variants.Original[0].sheet,'pfx-ice-daggers');
   assert.equal(LAB_EFFECTS.portal.defaultVariant,'Runic passage');
+});
+
+test('a linked reaction ends with its gameplay status while a normal shock expires on its own',()=>{
+  const reactions=new TargetReactions();
+  const ended=[];
+  let stunMs=1200;
+  reactions.place=()=>{};
+  reactions.active=[
+    {elapsed:0,duration:Infinity,whileActive:()=>stunMs>0,view:{destroy:()=>ended.push('stun')}},
+    {elapsed:0,duration:420,view:{destroy:()=>ended.push('impact')}},
+  ];
+  reactions.update(500);
+  assert.deepEqual(ended,['impact']);
+  reactions.update(700,{pauseStatuses:true});
+  assert.equal(reactions.active[0].elapsed,500);
+  stunMs=0;
+  reactions.update(16);
+  assert.deepEqual(ended,['impact','stun']);
+  assert.deepEqual(reactions.active,[]);
 });
 
 test('grove grants visual haste once to allies within the ground ellipse',()=>{

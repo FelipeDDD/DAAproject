@@ -20,7 +20,7 @@ const COMBAT_DEFAULTS={
 
 export class CombatBout{
   constructor(onHit,random=Math.random,aiRandom=Math.random,
-    {space=null,continuous=false,mushroomArena=null,allowParry=false,onLashImpact}={}){
+    {space=null,continuous=false,mushroomArena=null,allowParry=false,onLashImpact,respawnMs=0}={}){
     this.onHit=onHit;
     this.random=random;
     this.aiRandom=aiRandom;
@@ -29,6 +29,7 @@ export class CombatBout{
     this.mushroomArena=mushroomArena;
     this.allowParry=allowParry;
     this.onLashImpact=onLashImpact;
+    this.respawnMs=respawnMs;
     this.ai={...COMBAT_DEFAULTS.ai};
     this.reset();
   }
@@ -44,6 +45,7 @@ export class CombatBout{
     const boss=this.enemies.find(a=>a.kind==='mushroom');
     if(boss)initMushroomBoss(boss,mushroomPhase);
     this.playerHp=PLAYER_MAX_HP;
+    this.respawnRemaining=0;
     this.areas=[];
     this.poison=null;
     this.cloudEnabled=COMBAT_DEFAULTS.cloudEnabled;
@@ -53,10 +55,13 @@ export class CombatBout{
     this.specialGraceMs=0;
     this.stunMs=0;
     this.parry=null;
+    this.shardMantle=null;
     this.started=false;
   }
 
+  get skillTargets(){return this.trainingTargets?.length?this.enemies.concat(this.trainingTargets):this.enemies;}
   get alive(){return this.enemies.filter(e=>e.enemy.hp>0).length;}
+  get victory(){return this.started&&this.enemies.length>0&&!this.alive;}
   summonCreature(owner,variant,player,emergeMs){
     const base=ENEMIES[variant.kind];
     const spec={...base,...variant,scale:base.scale*(variant.scaleFactor??1)};
@@ -109,7 +114,7 @@ export class CombatBout{
     const ground=skill.shape==='ground'||skill.shape==='self-area';
     const tip=skill.shape==='tip'?lashTip(hand,aim,skill.range):null;
     const targets=tip&&this.onLashImpact?[]:null;
-    for(const actor of this.enemies){
+    for(const actor of this.skillTargets){
       if(!actor.enemy.hp)continue;
       const box=actor.spec.box(actor.enemy);
       const precisionBox=tip?lashPrecisionBox(box):null;
@@ -156,10 +161,13 @@ export class CombatBout{
       this.onHit?.('enemy',0,point,{actor,immune:true});
       return 0;
     }
-    actor.enemy.hp-=applied;
+    if(!actor.training)actor.enemy.hp-=applied;
     if(!periodic&&actor.enemy.hp&&(!actor.navigation||actor.navigation.onDamaged(actor,player)))actor.spec.onDamaged?.(actor,player);
     if(skill.status&&actor.enemy.hp)actor.slow={...skill.status};
     if(skill.burning&&actor.enemy.hp)actor.burning={damage:skill.burning.damage,remaining:skill.burning.ms,untilTick:BURN_TICK_MS};
+    if(actor.enemy.hp&&skill.stunChance!==undefined&&this.random()<skill.stunChance){
+      actor.stunMs=Math.max(actor.stunMs??0,skill.stunMs);
+    }
     this.onHit?.('enemy',applied,point,{critical,actor,status:skill.status?.name,reaction:skill.reaction});
     if(!actor.enemy.hp){
       actor.burning=undefined;
@@ -245,6 +253,16 @@ export class CombatBout{
     return true;
   }
 
+  advanceRespawn(dt){
+    if(this.respawnRemaining<=0)return false;
+    this.respawnRemaining=Math.max(0,this.respawnRemaining-dt);
+    if(this.respawnRemaining>0)return false;
+    this.playerHp=PLAYER_MAX_HP;
+    this.contactGraceMs=CONTACT_GRACE_MS;
+    this.specialGraceMs=0;
+    return true;
+  }
+
   hurt(damage,point,status,statusMs,slowSpeed=DEFAULT_SLOW_SPEED,{periodic=false}={}){
     if(!this.playerHp)return;
     if(this.protectingPhaseHeal)return 'blocked';
@@ -258,6 +276,13 @@ export class CombatBout{
       }
     }
     if(this.parry?.phase==='recovery')damage*=this.parry.config.recoveryDamageMultiplier;
+    if(this.groundWard?.containsPlayer())damage*=1-this.groundWard.skill.blockFraction;
+    if(this.shardMantle&&!periodic&&damage>0){
+      const absorbed=Math.min(damage,this.shardMantle.hp);
+      this.shardMantle.hp-=absorbed;
+      damage-=absorbed;
+      if(!this.shardMantle.hp)this.shardMantle=null;
+    }
     const applied=Math.min(this.playerHp,damage);
     this.playerHp-=applied;
     if(status==='Poisoned')this.renewPoison();
@@ -270,23 +295,38 @@ export class CombatBout{
     if(!this.playerHp){
       for(const actor of this.enemies){
         actor.burning=undefined;
+        if(this.respawnMs){
+          actor.shots.length=0;
+          actor.land=null;
+          if(actor.enemy.hp&&actor.phase!=='emerging'&&actor.phase!=='BossEvent'){
+            actor.recover();
+            actor.enemy.lift=0;
+          }
+          continue;
+        }
         if(actor.boss){
           actor.boss.pendingSummons.length=0;
           actor.boss.reinforcementRemaining=null;
         }
         if(actor.enemy.hp)actor.stop();
       }
-      this.enemies=this.enemies.filter(actor=>actor.summonerId===undefined);
+      if(this.respawnMs)this.respawnRemaining=this.respawnMs;
+      else this.enemies=this.enemies.filter(actor=>actor.summonerId===undefined);
       this.poison=null;
       this.areas=[];
       this.slows.clear();
       this.stunMs=0;
       this.onIce=false;
       this.parry=null;
+      this.shardMantle=null;
     }
   }
 
   update(dt,player,paused=false){
+    if(this.shardMantle){
+      this.shardMantle.remaining-=dt;
+      if(this.shardMantle.remaining<=0)this.shardMantle=null;
+    }
     // Guard and recovery follow the player clock, even while enemy AI is paused.
     if(this.parry){
       if(!this.started||this.finished)this.parry=null;
@@ -331,7 +371,7 @@ export class CombatBout{
       if(actor.enemy.hp&&actor.boss)tickBossSummons(actor,player,dt);
       actor.update(dt,player);
     });
-    if(!this.continuous){
+    if(!this.continuous||this.respawnMs){
       const expired=actor=>actor.reinforcement&&!actor.enemy.hp&&actor.elapsed>=actor.deathMs&&
         !this.areas.some(area=>area.sourceId===actor.id);
       if(this.enemies.some(expired))this.enemies=this.enemies.filter(actor=>!expired(actor));

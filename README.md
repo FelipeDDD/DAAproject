@@ -65,7 +65,7 @@ A seleção exige o Convex disponível para confirmar que o personagem está liv
 ### Laboratório de VFX
 
 Execute `npm run dev`, abra **Dev Tools → Open VFX Lab** ou acesse
-`http://localhost:5173/tools/vfx-lab/` diretamente. A página funciona sem Convex
+`http://localhost:6300/tools/vfx-lab/` diretamente. A página funciona sem Convex
 ou relay WebSocket. **Leave Lab** volta para o jogo. O botão nos Dev Tools abre
 uma nova aba e preserva a sessão que já estava aberta.
 
@@ -157,7 +157,7 @@ limite de upload da Vercel.
 
 ## Multiplayer mínimo
 
-Abra `http://127.0.0.1:5173` em duas abas, escolha personagens diferentes e aguarde
+Abra `http://127.0.0.1:6300` em duas abas, escolha personagens diferentes e aguarde
 **Online**. Mova uma delas para separar os personagens, que começam no mesmo spawn.
 Cada um tem sua própria skin; o remoto tem nome sobre a cabeça. Alterne entre abas. Ao
 atravessar a saída com F, ele desaparece para quem ficou na outra área; ao
@@ -585,7 +585,7 @@ automaticamente `;` ou `,`, caso a configuração regional do Excel produza vír
 ### Preview interno do banco de perguntas
 
 Com `npm.cmd run dev` em execução, abra
-`http://127.0.0.1:5173/quiz-database.html`. Essa página existe somente como
+`http://127.0.0.1:6300/quiz-database.html`. Essa página existe somente como
 ferramenta de desenvolvimento e não aparece na navegação normal do jogo. Ela lista
 as perguntas estáticas e os templates gerados, mostra origem, totais, filtros,
 busca, ordenação, resposta correta, topic, explanation, media e avisos de validação.

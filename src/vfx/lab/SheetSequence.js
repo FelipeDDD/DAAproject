@@ -96,7 +96,7 @@ export function grovePulse(scene,center){
   const radius=44,squash=0.7;
   const g=scene.add.graphics().setPosition(center.x,center.y).setDepth(center.y-64);
   for(const ally of [scene.player,scene.allyDummy]){
-    if(Math.hypot(ally.x-center.x,(ally.y-center.y)/squash)<=radius){
+    if(ally&&Math.hypot(ally.x-center.x,(ally.y-center.y)/squash)<=radius){
       scene.reactions.apply(ally,'Haste',1700);
     }
   }

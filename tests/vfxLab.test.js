@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { collisionAreas } from '../src/maps/collision.js';
-import { LAB_EFFECTS, LAB_BANKS } from '../src/vfx/lab/effects.js';
+import { LAB_EFFECTS } from '../src/vfx/lab/effects.js';
 import { VFX_LAB_MAP, VFX_LAB_PLAYER, VFX_LAB_SIZE, VFX_LAB_TARGET } from '../src/vfx/lab/layout.js';
 import { VfxPlayback } from '../src/vfx/lab/Playback.js';
 import { trackArenaAim, worldPointAt } from '../src/vfx/lab/ArenaAim.js';
@@ -93,8 +93,8 @@ test('both lab effects replay, switch, loop and release all graphics and texture
   assert.equal(textures.size,0);
 });
 
-test('the hotbar layout is configured and Fire Ring prep can replay, cancel and loop independently',()=>{
-  assert.deepEqual(LAB_BANKS[0].slots.slice(0,6),[
+test('Fire Ring prep can replay, cancel and loop independently',()=>{
+  assert.deepEqual(Object.keys(LAB_EFFECTS).slice(0,6),[
     'fire-zone','fire-ring','campfire-ground','spirit-ground','healing-ground','frost-ground',
   ]);
   const {scene,objects,textures}=sceneFixture();
@@ -199,6 +199,25 @@ test('live aim follows camera movement while inside and stays at the last valid 
   canvas.dispatchEvent(new Event('pointerleave'));
   pan+=40;
   assert.deepEqual(aim.capture(),{x:438,y:156});
+  listeners.abort();
+});
+
+test('a directional cast keeps tracking across the canvas boundary with camera transforms',()=>{
+  const viewport=new EventTarget();
+  const canvas=Object.assign(new EventTarget(),{
+    width:832,height:576,ownerDocument:{defaultView:viewport},
+    getBoundingClientRect:()=>({left:110,top:210,width:416,height:288}),
+  });
+  const camera={getWorldPoint:(x,y)=>({x:190+x/1.25,y:44+y/1.25})};
+  const listeners=new AbortController();
+  const aim=trackArenaAim(canvas,camera,VFX_LAB_TARGET,{signal:listeners.signal});
+  canvas.dispatchEvent(Object.assign(new Event('pointermove'),{clientX:240,clientY:280}));
+  assert.deepEqual(aim.captureDirection(),{x:398,y:156});
+  canvas.dispatchEvent(new Event('pointerleave'));
+  viewport.dispatchEvent(Object.assign(new Event('pointermove'),{clientX:90,clientY:190}));
+  assert.deepEqual(aim.capture(),{x:398,y:156});
+  assert.deepEqual(aim.captureDirection(),{x:158,y:12});
+  assert.equal(worldPointAt(canvas,camera,undefined,190,{outside:true}),null);
   listeners.abort();
 });
 

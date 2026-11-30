@@ -3,7 +3,7 @@ import { scaleDamage } from '../../combat/damageScaling.js';
 import { BURN_TICK_MS,SKILLS } from './combatSkills.js';
 
 const labels={
-  cast:'Cast time',critical:'Critical damage',heal:'Max healing',rayPadding:'Ray padding',
+  cast:'Cast time',critical:'Critical damage',heal:'Max healing',rayPadding:'Ray Padding',
   criticalChance:'Critical chance',castSpeed:'Movement during cast',percent:'Slow strength',
   feintChance:'Feint chance',engageRange:'Engage range',maxRange:'Maximum cast range',ms:'Duration',
   trackingMs:'Initial tracking time',turnRate:'Initial turn rate',lateTurnRate:'Late turn rate',maxTurn:'Total turn limit',
@@ -13,6 +13,16 @@ const labels={
 const slimeDamageLabels={jumpDamage:'Jump Damage',projectileDamage:'Projectile Damage',
   contactDamage:'Contact Damage',damage:'Special Damage'};
 const skillLabels={
+  'defensive-ground':{blockFraction:'Damage reduction',range:'Placement range',radius:'Protected radius'},
+  'projectile-reflection':{durationMs:'Reflection window'},
+  'temporary-obstacle':{width:'Footprint width',height:'Footprint height',range:'Placement range'},
+  'null-bell':{durationMs:'Wave travel time',radius:'Maximum wave radius'},
+  'twin-awl':{damage:'Damage per thrust',followupMs:'Time between thrusts'},
+  tripwire:{radius:'Wire half-length',durationMs:'Armed duration',cast:'Arming time'},
+  'shard-mantle':{capacity:'Damage absorption'},
+  windstep:{boostPercent:'Movement bonus'},
+  'sacred-ground':{damage:'Holy damage per tick',heal:'Healing per tick',tickMs:'Tick interval'},
+  'healing-beam':{damage:'Beam damage per tick',heal:'Healing per enemy hit',tickMs:'Tick interval'},
   tesla:{damage:'Damage per discharge',radius:'Detection radius',targetCooldownMs:'Interval per target',
     durationMs:'Sentry duration',range:'Placement range',cooldown:'Skill cooldown'},
   'healing-parry':{activeMs:'Guard duration',blockFraction:'Damage blocked',healFraction:'Heal from blocked damage',
@@ -66,7 +76,8 @@ export class BalanceFieldsView{
     const fields=balanceFields.filter(({path})=>prefix.every((key,index)=>path[index]===key)&&
       !(prefix.length===1&&['bite','leap','longLeap'].includes(path[1])));
     const head=element('thead'),heading=element('tr');
-    for(const column of ['Parameter','Saved','Experimental'])heading.append(element('th',column));
+    const columns=this.compact?['Parameter','Experimental']:['Parameter','Saved','Experimental'];
+    for(const column of columns)heading.append(element('th',column));
     head.append(heading);
     const body=element('tbody');
     let lastGroup;
@@ -76,14 +87,15 @@ export class BalanceFieldsView{
       if(group&&group!==lastGroup){
         const swift=isSlimeVariant(field.path)&&relative[0]==='swift';
         const header=element('tr'),title=element('th',swift?group+' (no standard projectile)':group);
-        title.colSpan=3;
+        title.colSpan=columns.length;
         title.scope='colgroup';
         header.className='balance-stage';
         header.append(title);
         body.append(header);
       }
       lastGroup=group;
-      const row=element('tr'),name=element('th',fieldLabel(field.path)),saved=element('td'),experimental=element('td');
+      const row=element('tr'),name=element('th',fieldLabel(field.path)),experimental=element('td');
+      const saved=this.compact?null:element('td');
       name.scope='row';
       const input=element('input');
       input.type='number';
@@ -100,7 +112,9 @@ export class BalanceFieldsView{
         detail.className='balance-effective';
         experimental.append(detail);
       }
-      row.append(name,saved,experimental);
+      row.append(name);
+      if(saved)row.append(saved);
+      row.append(experimental);
       body.append(row);
       this.rows.push({row,saved,input,field,detail,slime,burn});
     }
@@ -112,7 +126,7 @@ export class BalanceFieldsView{
     const {saved,draft}=this.state.docs.balance;
     for(const {row,saved:cell,input,field,detail,slime,burn} of this.rows){
       const value=balanceValue(saved,field.path),draftValue=balanceValue(draft,field.path);
-      cell.textContent=(this.compact?'Saved ':'')+displayValue(value,field);
+      if(cell)cell.textContent=displayValue(value,field);
       row.classList.toggle('changed',value!==draftValue);
       if(replaceInputs)input.value=display(draftValue,field);
       if(slime){

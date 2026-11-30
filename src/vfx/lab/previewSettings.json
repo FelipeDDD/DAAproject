@@ -1,0 +1,29 @@
+{
+  "cleaver": {
+    "status": "approved"
+  },
+  "flurry": {
+    "status": "approved"
+  },
+  "lash": {
+    "status": "approved"
+  },
+  "drain": {
+    "status": "approved",
+    "Original": {
+      "castMs": 1500
+    }
+  },
+  "fireball": {
+    "status": "approved"
+  },
+  "lance": {
+    "status": "approved"
+  },
+  "meteor": {
+    "status": "approved"
+  },
+  "twin-awl": {
+    "status": "approved"
+  }
+}

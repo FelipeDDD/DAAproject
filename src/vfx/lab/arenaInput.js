@@ -1,7 +1,15 @@
 const movementKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright']);
 
+export function handleArenaPauseShortcut(event,toggle){
+  if(event.code!=='Space'||event.defaultPrevented||event.isComposing||
+    event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||event.target?.isContentEditable||
+    event.target?.closest?.('input, select, textarea, button, summary, a, dialog, [role="textbox"]'))return;
+  event.preventDefault();
+  if(!event.repeat)toggle();
+}
+
 // Phaser listens on window. Let native controls keep their keys before events reach it.
-export function bindArenaInput(scene,{label,onPointer,onKey},signal){
+export function bindArenaInput(scene,{label,onPointer,onKey,onPause},signal){
   const canvas=scene.game.canvas;
   const document=canvas.ownerDocument;
   const window=document.defaultView;
@@ -16,23 +24,15 @@ export function bindArenaInput(scene,{label,onPointer,onKey},signal){
     if(document.activeElement!==canvas)clear();
     canvas.focus({preventScroll:true});
   };
-  const wake=()=>{
-    canvas.setAttribute('aria-label',label);
-    clear();
-  };
   canvas.tabIndex=0;
-  wake();
+  canvas.setAttribute('aria-label',label);
+  clear();
   scene.input.keyboard.disableGlobalCapture();
-  scene.events.on('sleep',clear);
-  scene.events.on('wake',wake);
-  signal.addEventListener('abort',()=>{
-    scene.events.off('sleep',clear);
-    scene.events.off('wake',wake);
-  },{once:true});
   canvas.addEventListener('blur',clearActive,{signal});
   window.addEventListener('blur',clearActive,{signal});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clearActive();},{signal});
   document.addEventListener('keydown',event=>{
+    if(!document.hidden&&onPause)handleArenaPauseShortcut(event,onPause);
     if(active()&&movementKeys.has(event.key?.toLowerCase())&&
       (event.target!==canvas||event.repeat||document.hidden))event.stopPropagation();
   },{signal});
@@ -46,7 +46,7 @@ export function bindArenaInput(scene,{label,onPointer,onKey},signal){
   canvas.addEventListener('pointerdown',event=>{
     if(!active()||event.button!==0)return;
     event.preventDefault();
-    focus();
+    if(document.activeElement!==canvas){focus();return;}
     onPointer();
   },{signal});
   return focus;

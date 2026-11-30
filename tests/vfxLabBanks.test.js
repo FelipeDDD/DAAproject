@@ -1,30 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LAB_BANKS, LAB_EFFECTS } from '../src/vfx/lab/effects.js';
-import { bankShortcut } from '../src/vfx/lab/EffectHotbar.js';
+import { LAB_EFFECTS } from '../src/vfx/lab/effects.js';
+import { SKILLS } from '../src/vfx/lab/combatSkills.js';
+import { effectMatches,libraryItems } from '../src/vfx/lab/EffectHotbar.js';
+import { previewDefaults,validatePreviewSettings } from '../src/vfx/lab/previewSettings.js';
 import { preloadLabSheets } from '../src/vfx/lab/SheetSequence.js';
 import { VfxPlayback } from '../src/vfx/lab/Playback.js';
 import { resolveTiming } from '../src/vfx/lab/timing.js';
 import { labSheets as sheets } from '../src/vfx/lab/sheetCatalog.js';
 
-test('four banks cover the catalog once and preserve the surviving shortcut numbers',()=>{
-  assert.equal(LAB_BANKS.length,4);
-  for(const bank of LAB_BANKS){
-    const keys=bank.keys??'1234567890';
-    assert.equal(new Set(keys).size,bank.slots.length);
-  }
-  assert.equal(LAB_BANKS[3].slots[LAB_BANKS[3].keys.indexOf('4')],'drain');
-  assert.equal(LAB_BANKS[3].slots[LAB_BANKS[3].keys.indexOf('8')],'skulls');
-  const ids=LAB_BANKS.flatMap(bank=>bank.slots);
-  assert.deepEqual([...ids].sort(),Object.keys(LAB_EFFECTS).sort());
-  for(let i=0;i<10;i++)assert.deepEqual(bankShortcut({key:String((i+1)%10)}),{slot:i});
-  assert.deepEqual(bankShortcut({key:'PageUp'}),{step:-1});
-  assert.deepEqual(bankShortcut({key:'PageDown'}),{step:1});
-  for(const event of [{key:'0',repeat:true},{key:'1',ctrlKey:true},{key:'ß'},{key:'!'},
-    {key:'2',target:{isContentEditable:true}},{key:'PageDown',target:{closest:()=>true}}]){
-    assert.equal(bankShortcut(event),null);
-  }
+test('each preview and playable skill occurs exactly once in the shared library',()=>{
+  const items=libraryItems(LAB_EFFECTS,SKILLS);
+  assert.deepEqual(items.map(item=>item.id).sort(),Object.keys(LAB_EFFECTS).sort());
+  assert.deepEqual(items.flatMap(item=>item.skillId?[item.skillId]:[]).sort(),Object.keys(SKILLS).sort());
+  assert.equal(items.find(item=>item.id==='shield').skillId,'healing-parry');
+  assert.equal(items.find(item=>item.id==='fire-ring').skillId,'fire-ring');
+  const unrelated={id:'lookalike',name:LAB_EFFECTS.tesla.label,effect:{}};
+  assert.equal(libraryItems(LAB_EFFECTS,{lookalike:unrelated}).at(-1).id,'lookalike');
+});
+
+test('classification can coexist with visual variants and cannot change gameplay rules',()=>{
+  assert.equal(validatePreviewSettings({tesla:{status:'approved',Sentry:{effectMs:6300}}}),'');
+  assert.equal(validatePreviewSettings({shield:{status:'testing'}}),'');
+  assert.match(validatePreviewSettings({tesla:{status:'ultimate'}}),/Invalid library status/);
+  assert.match(validatePreviewSettings({tesla:{Sentry:{status:'approved'}}}),/Unavailable/);
+});
+
+test('the unified library can search the full effect catalog and variant names',()=>{
+  const effects=Object.values(LAB_EFFECTS);
+  assert.equal(effects.filter(effect=>effectMatches(effect,'')).length,effects.length);
+  assert.deepEqual(effects.filter(effect=>effectMatches(effect,'  relay array ')),[LAB_EFFECTS.tesla]);
+  assert.ok(effectMatches(LAB_EFFECTS.tesla,'Sentry'));
+  assert.ok(effectMatches(LAB_EFFECTS['fire-ring'],'Fire Ring'));
+  assert.equal(effects.some(effect=>effectMatches(effect,'no-such-effect')),false);
+});
+
+test('preview settings accept supported visual overrides per variant and reject gameplay or invalid fields',()=>{
+  assert.equal(validatePreviewSettings({tesla:{Sentry:{effectMs:6300},'Relay array':{effectMs:2500}},
+    'campfire-ground':{Original:{projectileEnabled:false,areaRadiusPx:96}},
+    'fire-ring':{Original:{castMs:450}}}),'');
+  assert.match(validatePreviewSettings({tesla:{Sentry:{damage:100}}}),/Unavailable/);
+  assert.match(validatePreviewSettings({tesla:{Sentry:{effectMs:9999}}}),/Invalid/);
+  assert.match(validatePreviewSettings({tesla:{missing:{effectMs:2500}}}),/Unknown variant/);
+  assert.match(validatePreviewSettings({missing:{Original:{}}}),/Unknown effect/);
+  assert.match(validatePreviewSettings({'smoke-burst':{Original:{opacity:0.5}}}),/Unavailable/);
+  assert.equal(previewDefaults(LAB_EFFECTS.tesla,'Sentry').effectMs,6000);
+  assert.equal(previewDefaults(LAB_EFFECTS['fire-ring'],'Original').effectMs,3000);
 });
 
 test('every sheet is used, loads from the lab and has valid cells, pivots, posters and timings',()=>{
@@ -40,7 +62,7 @@ test('every sheet is used, loads from the lab and has valid cells, pivots, poste
   assert.deepEqual([...used].sort(),Object.keys(sheets).sort());
   const loaded=new Set();
   const scene={textures:{exists:key=>loaded.has(key)},load:{spritesheet(key,url,config){
-    assert.ok(!loaded.has(key),'both scenes share the texture cache');
+    assert.ok(!loaded.has(key),'a loaded texture is reused');
     loaded.add(key);
     const name=key.slice('vfx-lab-sheet-'.length);
     const {width,height,frameMs,anchor,poster:[index,x,y,w,h]}=sheets[name];

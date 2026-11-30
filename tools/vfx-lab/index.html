@@ -10,12 +10,25 @@
   <main id="lab" hidden>
     <header>
       <h1>Combat Lab</h1>
+      <details class="lab-presets">
+        <summary>Loadout presets</summary>
+        <div class="preset-controls">
+          <label>Preset <select id="combat-preset"></select></label>
+          <label>Name <input id="combat-preset-name" maxlength="28"></label>
+          <div class="lab-button-row">
+            <button id="combat-load" type="button">Load</button>
+            <button id="combat-save" type="button">Save preset</button>
+          </div>
+          <output id="combat-storage-status" role="status"></output>
+          <output id="combat-compatibility"></output>
+        </div>
+      </details>
       <a id="leave" href="/">Leave Lab</a>
     </header>
     <div class="lab-workspace">
       <aside class="lab-panel lab-combat" aria-label="Combat and targets">
-        <section id="combat-controls" aria-labelledby="combat-heading" hidden>
-          <h2 id="combat-heading">Combat</h2>
+        <section id="combat-controls" aria-labelledby="combat-heading">
+          <h2 id="combat-heading">Targets &amp; Combat</h2>
           <label>Enemy <select id="fight-monster"></select></label>
           <fieldset id="fight-composition" class="reactions" hidden>
             <legend>Encounter · up to six enemies</legend>
@@ -44,8 +57,9 @@
             </details>
           </details>
         </section>
-        <section id="vfx-targets" aria-labelledby="vfx-targets-heading" hidden>
+        <section id="vfx-targets" aria-labelledby="vfx-targets-heading">
           <h2 id="vfx-targets-heading">Dummies</h2>
+          <label>Count <select id="dummy-count"><option>0</option><option>1</option><option selected>2</option></select></label>
           <fieldset class="reactions">
             <legend>Target reactions</legend>
             <label>Dummy <select id="reaction-dummy"></select></label>
@@ -61,65 +75,37 @@
       <section class="lab-arena" aria-label="Arena">
         <div class="arena-frame">
           <div id="vfx-canvas"></div>
-          <div id="fight-actions" class="arena-actions" hidden>
+          <div id="fight-actions" class="arena-actions">
             <button id="fight-start" type="button" disabled>Start</button>
-            <button id="fight-reset" type="button" disabled>Reset</button>
+            <button id="fight-toggle-pause" type="button" disabled>Pause</button>
           </div>
           <div id="arena-loading" role="status">Loading arena…</div>
         </div>
-        <section id="combat-bar" aria-label="Equipped skills" hidden>
+        <section id="combat-bar" aria-label="Equipped skills">
           <div id="combat-casting"></div>
           <div id="combat-hud" class="skill-slots"></div>
         </section>
-        <div id="vfx-footer" hidden>
-          <div id="effect-hotbar" role="group" aria-label="Effect shortcuts"></div>
-        </div>
-        <p id="combat-help" class="arena-help" hidden>WASD / arrows to move · Mouse to aim · LMB / Q / E / R to cast</p>
-        <p id="vfx-help" class="arena-help" hidden>Click the arena to focus · WASD / arrows to move · 1–9 / 0 to cast · Page Up / Down to switch banks</p>
+        <p id="combat-help" class="arena-help">WASD / arrows to move · Mouse to aim · LMB / Q / E / R to cast</p>
       </section>
       <aside class="lab-panel lab-skills" aria-label="Skills and effects">
-        <nav class="lab-modes" aria-label="Arena mode">
-          <button id="mode-combat" type="button" aria-controls="combat-loadout" aria-pressed="true" disabled>Skills</button>
-          <button id="mode-vfx" type="button" aria-controls="vfx-controls" aria-pressed="false" disabled>VFX preview</button>
-        </nav>
-        <section id="combat-loadout" aria-label="Loadout" hidden>
-          <div id="combat-library-view">
-            <h2>Loadout</h2>
-            <div id="combat-slots" class="skill-slots" aria-label="Choose a slot"></div>
-            <div class="preset-controls">
-              <label>Preset <select id="combat-preset"></select></label>
-              <label>Name <input id="combat-preset-name" maxlength="28"></label>
+        <h2>Selected Item</h2>
+        <div class="selected-title"><span id="selected-art"></span><strong id="selected-name"></strong></div>
+        <label>Status <select id="item-status"><option value="testing">Em teste</option><option value="approved">Aprovado</option></select></label>
+        <div id="item-equip" class="lab-button-row" aria-label="Equip selected skill"></div>
+        <details id="skill-details" class="lab-details" open><summary>Gameplay</summary>
+          <section id="combat-skill-editor" aria-label="Gameplay parameters"></section>
+        </details>
+        <section id="vfx-controls" aria-label="Visual preview">
+          <div id="preview-playback">
+            <h3 id="visual-name">Visual</h3>
+            <div class="controls">
+              <label id="variant-control" hidden>Variant <select id="variant"></select></label>
               <div class="lab-button-row">
-                <button id="combat-load" type="button">Load</button>
-                <button id="combat-save" type="button">Save preset</button>
+                <button id="play" type="button" disabled>Play</button>
+                <button id="reset" type="button" disabled>Reset</button>
+                <label><input type="checkbox" id="loop"> Loop</label>
               </div>
-              <output id="combat-storage-status" role="status"></output>
             </div>
-            <output id="combat-compatibility"></output>
-            <div class="skill-library-filters">
-              <label>Search <input id="combat-search" type="search" placeholder="Skill name"></label>
-              <label>Category <select id="combat-category">
-                <option value="">All Skills</option>
-              </select></label>
-            </div>
-            <div id="combat-library" aria-label="Available skills"></div>
-          </div>
-          <section id="combat-skill-editor" aria-label="Edit skill" hidden></section>
-        </section>
-        <section id="vfx-controls" aria-label="VFX controls" hidden>
-          <nav id="effect-banks" aria-label="Effect banks"></nav>
-          <div class="controls">
-            <label>Effect <select id="effect"></select></label>
-            <label id="variant-control" hidden>Variant <select id="variant"></select></label>
-            <div class="lab-button-row">
-              <button id="play" type="button" disabled>Play</button>
-              <button id="reset" type="button" disabled>Reset</button>
-              <label><input type="checkbox" id="loop"> Loop</label>
-            </div>
-            <output id="fps" aria-live="off">– FPS</output>
-          </div>
-          <details class="lab-details">
-            <summary>Preview settings</summary>
             <div class="timing-controls" role="group" aria-label="Selected effect timing">
               <label><input type="checkbox" id="casting" checked> Enable cast preparation</label>
               <label><input type="checkbox" id="cast-range" checked> Show cast range</label>
@@ -147,13 +133,26 @@
               <div id="projectile-control" class="timing-option" hidden>
                 <label><input id="projectile" type="checkbox" disabled> Projectile</label>
               </div>
-              <button id="reset-timing" type="button" disabled>Reset to Default</button>
               <small id="timing-hint"></small>
             </div>
-          </details>
+          </div>
         </section>
+        <div id="skill-source-actions"></div>
       </aside>
     </div>
+    <section class="lab-library" aria-label="Library">
+      <div class="library-heading">
+        <h2>Library</h2>
+        <input id="effect-search" type="search" aria-label="Search library" placeholder="Skill, effect or variant">
+        <div id="library-filters" class="lab-button-row" aria-label="Filter library">
+          <button type="button" data-filter="all" aria-pressed="true">Todos</button>
+          <button type="button" data-filter="approved" aria-pressed="false">Aprovados</button>
+          <button type="button" data-filter="testing" aria-pressed="false">Em teste</button>
+        </div>
+      </div>
+      <div id="effect-library" role="group" aria-label="Skills and visual effects"></div>
+      <p id="effect-empty" hidden>No matching items.</p>
+    </section>
     <div id="combat-balance"></div>
   </main>
   <p id="unavailable">The VFX Laboratory is available in development only.</p>

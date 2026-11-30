@@ -24,10 +24,13 @@ test('each registered skill launches in the slots allowed by the catalog and sho
   assert.deepEqual(Object.keys(SKILLS).sort(),[...SKILL_IDS].sort());
   assert.equal(validateSkillCatalog(catalog),'');
   for(const skill of Object.values(SKILLS)){
-    assert.ok(labSheets[skill.icon]||skill.iconSymbol==='blood-drop');
+    assert.ok(labSheets[skill.icon]||skill.iconSymbol==='blood-drop'||skill.icon==='windstep-boot');
     if(skill.damage)assert.ok(skillTooltip(skill).includes('Damage: '+skill.damage));
     else if(skill.parry)assert.ok(skillTooltip(skill).includes(skill.parry.activeMs+' ms guard'));
-    else for(const band of skill.bands)assert.ok(skillTooltip(skill).includes(band.range+' px · '+band.damage+' / '+band.heal));
+    else if(skill.capacity)assert.ok(skillTooltip(skill).includes('Shield: '+skill.capacity+' HP'));
+    else if(skill.boostPercent)assert.ok(skillTooltip(skill).includes('Movement: +'+skill.boostPercent+'%'));
+    else if(skill.bands)for(const band of skill.bands)assert.ok(skillTooltip(skill).includes(band.range+' px · '+band.damage+' / '+band.heal));
+    else assert.ok(skillTooltip(skill).includes('Duration: '+skill.durationMs/1000+' s'));
     for(let slot=0;slot<4;slot++)if(canEquip(catalog,skill.id,slot))assert.ok(fight().cast(skill.id,slot));
   }
 });
@@ -56,6 +59,23 @@ test('duplicate slots and equipment changes share one cooldown by ID, while unre
   assert.equal(cast('fireball',3),false);
   tick(1);assert.ok(cast('fireball',3));
   assert.equal(runner.cooldowns.get('lance'),undefined);
+});
+
+test('editing a cooldown preserves elapsed time and does not replace the encounter',t=>{
+  const {cast,tick,bout,runner}=fight();
+  const cleave=SKILLS.cleaver,original=cleave.cooldown;
+  t.after(()=>{cleave.cooldown=original;});
+  const enemies=bout.enemies;
+  assert.ok(cast('cleaver'));
+  tick(cleave.cast);
+  assert.ok(runner.cooldowns.has('cleaver'));
+  cleave.cooldown=100;
+  runner.syncCooldowns();
+  assert.equal(runner.cooldowns.has('cleaver'),false);
+  assert.equal(bout.enemies,enemies);
+  assert.ok(cast('cleaver'));
+  assert.equal(runner.cooldowns.get('cleaver'),100);
+  assert.equal(cast('cleaver'),false);
 });
 
 test('cast locks, interruptions, player death and reset discard pending impacts and flights',()=>{
@@ -140,6 +160,26 @@ test('Life Steal checks contact, uses inclusive distance tiers and restores at m
     tick(4000);
     assert.equal(bout.playerHp,50+amount);
   }
+});
+
+test('Life Steal uses the Lab charge and orb timings for one cast, leaving the ordinary cast intact',()=>{
+  const {bout,player,runner,tick}=fight(['slime']);
+  const actor=bout.enemies[0],hand=handOf(player),aim={x:hand.x+30,y:hand.y};
+  Object.assign(actor.enemy,{x:aim.x,y:aim.y+12});
+  bout.playerHp=50;
+  assert.ok(runner.use(0,['drain'],player,()=>aim,{castMs:1200,effectMs:800}));
+  tick(1199);
+  assert.equal(actor.enemy.hp,100);
+  tick(1);
+  assert.equal(actor.enemy.hp,80);
+  const arrival=Math.ceil(orbArrivalProgress(0)*800);
+  tick(arrival-1);
+  assert.equal(bout.playerHp,50);
+  tick(1);
+  assert.equal(bout.playerHp,55);
+  runner.reset();
+  assert.ok(runner.use(0,['drain'],player,()=>aim));
+  assert.equal(runner.casting.skill,SKILLS.drain);
 });
 
 test('Life Steal reports only effective healing at the fourth arrival and skips zero',()=>{

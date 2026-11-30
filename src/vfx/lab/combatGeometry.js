@@ -12,6 +12,13 @@ export const toward=(from,to,reach)=>{
   return {x:from.x+dx*ratio,y:from.y+dy*ratio};
 };
 
+export function rayEnd(from,aim,range){
+  const dx=aim.x-from.x,dy=aim.y-from.y;
+  const distance=Math.hypot(dx,dy);
+  if(!distance)return from;
+  return {x:from.x+dx*range/distance,y:from.y+dy*range/distance};
+}
+
 export function groundPoint(point,sideMargin=20,bounds=RING){
   return {x:clamp(point.x,bounds.left+sideMargin,bounds.right-sideMargin),y:clamp(point.y,bounds.top+6,bounds.bottom-6)};
 }

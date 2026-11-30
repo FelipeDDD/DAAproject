@@ -5,6 +5,8 @@ import { normalizeBalance } from '../../combat/balanceSchema.js';
 import { METEOR_ART_MS, METEOR_FALL_MS, METEOR_SHEET } from '../../combat/meteorTiming.js';
 import { FIRE_RING_ART_MS,FIRE_RING_ART_CHARGE_MS } from './fireRingVisual.js';
 import { SENTRY_SHEET } from './proximityDemo.js';
+import { healingSkillEffects } from './healingSkillVisuals.js';
+import { tacticalSkillDefinitions } from './tacticalSkills.js';
 export { SLOT_KEYS } from '../../combat/skillCatalogSchema.js';
 
 export const BURN_TICK_MS=1000;
@@ -28,6 +30,7 @@ export function configureCombatSkills(config){
   for(const [id,data] of Object.entries(definitions)){
     const effect=sequenceEffects[id];
     const settings=structuredClone(config[id]);
+    if(id==='drain')effect.preparation.durationMs=settings.cast;
     if(settings.bands)settings.range=settings.bands.at(-1).range;
     if(settings.status)settings.status.name='Slowed';
     const clips=effect.variants.Original.map(clip=>clip.precision==='tip'?
@@ -55,12 +58,37 @@ export function configureCombatSkills(config){
     description:'Stand still and block direct hits. Heal once based on the total damage blocked.',
     effect:sequenceEffects.shield,icon:'barrier',clips:[],castSpeed:0,
   };
+  const ground=config['sacred-ground'],beam=config['healing-beam'];
+  SKILLS['sacred-ground']={...ground,id:'sacred-ground',name:'Sacred Ground',sandboxOnly:true,icon:'blessing',
+    effect:healingSkillEffects['sacred-ground'],shape:'healing-area',cast:0,clips:[],visualMs:ground.durationMs,
+    description:'Bless the ground. Heal while standing inside and burn enemies only while they remain inside.'};
+  SKILLS['healing-beam']={...beam,id:'healing-beam',name:'Healing Beam',sandboxOnly:true,icon:'ray',
+    effect:healingSkillEffects['healing-beam'],shape:'healing-channel',cast:0,clips:[],visualMs:beam.durationMs,
+    description:'Stand still to channel a ray toward the cursor. Heal on ticks that damage a living monster.'};
+  for(const skill of tacticalSkillDefinitions(config))SKILLS[skill.id]=skill;
 }
 
 configureCombatSkills(normalizeBalance(balance).michael);
 export const DEFAULT_SLOTS=['cleaver','lash','drain','meteor'];
 
 export function skillTooltip(skill){
+  if(skill.technique){
+    const stats=[
+      skill.blockFraction!==undefined&&('Damage reduction: '+Math.round(skill.blockFraction*100)+'%'),
+      skill.id!=='tripwire'&&skill.radius&&('Radius: '+skill.radius+' px'),
+      skill.width&&('Footprint: '+skill.width+' × '+skill.height+' px'),
+      skill.damage&&('Damage: '+skill.damage+(skill.followupMs?' per thrust':'')),
+      skill.range&&('Range: '+skill.range+' px'),
+      skill.id==='tripwire'&&('Wire length: '+skill.radius*2+' px'),
+      skill.capacity&&('Shield: '+skill.capacity+' HP'),
+      skill.boostPercent&&('Movement: +'+skill.boostPercent+'%'),
+      skill.followupMs&&('Second thrust: +'+skill.followupMs+' ms'),
+      skill.criticalChance!==undefined&&('Critical per thrust: '+Math.round(skill.criticalChance*100)+'% for '+skill.critical+' HP'),
+      skill.stunChance!==undefined&&('Stun per target: '+Math.round(skill.stunChance*100)+'% for '+skill.stunMs+' ms'),
+      skill.durationMs&&('Duration: '+skill.durationMs/1000+' s'),
+    ];
+    return [skill.name,skill.description,...stats.filter(Boolean),'Cast: '+skill.cast+' ms · Cooldown: '+skill.cooldown/1000+' s'].join('\n');
+  }
   if(skill.parry){
     const {activeMs,blockFraction,healFraction,maxHeal,recoveryMs,recoveryDamageMultiplier}=skill.parry;
     return [skill.name,skill.description,
@@ -80,6 +108,8 @@ export function skillTooltip(skill){
     ...(effect?['Effect: '+effect.name+' '+effect.percent+'% for '+effect.ms/1000+' s']:[]),
     ...(skill.burning?['Burning: '+skill.burning.damage+' HP every '+BURN_TICK_MS/1000+' s for '+skill.burning.ms/1000+' s']:[]),
     ...(skill.shape==='sentry'?['Discharges on each target every '+skill.targetCooldownMs/1000+' s for '+skill.durationMs/1000+' s']:[]),
+    ...(skill.tickMs?['Per tick: '+skill.damage+' damage / '+skill.heal+' healing',
+      'Tick every '+skill.tickMs/1000+' s · Duration '+skill.durationMs/1000+' s']:[]),
     ...(skill.rampCastSpeed?['Movement during cast: 100% → '+Math.round(skill.castSpeed*100)+'%']:
       skill.castSpeed?['Movement during cast: −'+Math.round((1-skill.castSpeed)*100)+'%']:[]),
   ].join('\n');

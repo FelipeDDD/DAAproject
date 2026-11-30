@@ -52,7 +52,7 @@ export class BalanceEditor{
     const importFile=action('Import JSON',()=>this.file.click());
     actions.append(preview,restore,reset,save,exportFile,importFile,this.file);
     const scope=element('small','Advanced actions apply, restore and save the full gameplay balance, including skills.');
-    this.details.append(element('summary','Balance Editor'),label,status,fields.table,actions,scope,this.notice);
+    this.details.append(element('summary','Advanced Balance'),label,status,fields.table,actions,scope,this.notice);
     mount.append(this.details);
     const update=({detail}={})=>{
       fields.update(detail?.replaceInputs);

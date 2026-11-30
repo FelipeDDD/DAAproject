@@ -71,11 +71,13 @@ export class CombatEditorState extends EventTarget{
 
   setDraftField(path,value){
     balanceValue(this.docs.balance.draft,path.slice(0,-1))[path.at(-1)]=value;
+    if(path[0]==='michael'&&!this.apply(path[1]))return;
     this.notify();
   }
 
   setDraftRule(id,rule){
     this.docs.catalog.draft[id]=rule;
+    if(!this.apply(id))return;
     this.notify();
   }
 
@@ -90,7 +92,10 @@ export class CombatEditorState extends EventTarget{
 
   syncRuntime(keys){
     const updatedBalance=keys.includes('balance');
-    if(updatedBalance)applyCombatBalance(this.docs.balance.applied);
+    if(updatedBalance){
+      applyCombatBalance(this.docs.balance.applied);
+      this.onBalanceApplied?.();
+    }
     if(keys.includes('catalog'))this.loadout.applyCatalog(this.docs.catalog.applied);
     else if(updatedBalance)this.loadout.refreshBalance();
   }
@@ -99,6 +104,7 @@ export class CombatEditorState extends EventTarget{
     const doc=this.docs.balance;
     const changes=balanceChanges(doc.draft,original).filter(change=>inScope('balance',scope,change));
     doc.draft=overlay(doc.draft,changes);
+    if(scope!==null)this.apply(scope);
     this.notify(true);
   }
 
@@ -120,7 +126,7 @@ export class CombatEditorState extends EventTarget{
     return source;
   }
 
-  async restore(scope,{initial=false}={}){
+  async restore(scope,{initial=false,quiet=false}={}){
     if(this.busy)return '';
     const entries=initial?Object.entries(this.docs):this.entries(scope);
     this.busy=true;
@@ -128,14 +134,14 @@ export class CombatEditorState extends EventTarget{
     const updated=[];
     const results=await Promise.all(entries.map(async ([key,doc])=>{
       try{
-        if(this.local)doc.source=await this.request(doc);
+        if(this.local&&(!quiet||doc.source))doc.source=await this.request(doc);
         const saved=doc.source?doc.normalize(doc.source.data):doc.saved;
         const keep=doc.changes(doc.saved,doc.draft).filter(change=>initial||!inScope(key,scope,change));
         doc.draft=overlay(saved,keep);
         doc.applied=initial?saved:overlay(doc.applied,doc.changes(doc.applied,saved).filter(change=>inScope(key,scope,change)));
         doc.saved=saved;
         updated.push(key);
-        return initial?'':'Restored '+doc.name+'.';
+        return initial||quiet?'':'Restored '+doc.name+'.';
       }catch(error){return 'Could not read '+doc.name+'. '+error.message;}
     }));
     this.busy=false;

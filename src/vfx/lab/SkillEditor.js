@@ -1,15 +1,11 @@
 import { SKILL_CATEGORIES,SLOT_KEYS } from '../../combat/skillCatalogSchema.js';
 import { BalanceFieldsView,button,element } from './balanceFieldsView.js';
-import { SKILLS } from './combatSkills.js';
 
 export class SkillEditor{
-  constructor(scene,mount,library,state,saveDialog,signal){
-    Object.assign(this,{scene,mount,library,state});
+  constructor(scene,mount,state,saveDialog,signal){
+    Object.assign(this,{scene,mount,state});
     this.notices=new Map();
     const action=(text,run)=>button(text,run,signal);
-    const back=action('Back to library',()=>this.close());
-    this.heading=element('h2');
-    this.heading.tabIndex=-1;
     this.category=element('select');
     this.category.replaceChildren(...Object.entries(SKILL_CATEGORIES).map(([id,label])=>new Option(label,id)));
     const categoryLabel=element('label','Category');
@@ -33,58 +29,44 @@ export class SkillEditor{
     this.notice.setAttribute('role','status');
     const actions=element('div');
     actions.className='lab-button-row';
-    this.apply=action('Apply / Test',()=>{
-      const error=state.apply(this.id);
-      if(error){this.report(error);return;}
-      this.report(scene.startBout()?'Applied for this test.':'Applied. Choose an enemy before starting.');
+    this.save=action('Save',()=>{
+      const {id,item}=this,visual=scene.preview.settings;
+      saveDialog.show(id,message=>this.report(message,item.id),visual.dirty(item.id)?
+        {label:item.label,save:()=>visual.save(item.id)}:null);
     });
-    this.restore=action('Restore Saved',async()=>{
-      const id=this.id;
-      if(state.plans(id).length&&!window.confirm('Discard unsaved changes for '+SKILLS[id].name+'?'))return;
-      const before=JSON.stringify(state.docs.balance.applied.michael[id]);
-      const message=await state.restore(id);
-      this.report(message,id);
-      if(scene.bout.started&&before!==JSON.stringify(state.docs.balance.applied.michael[id]))scene.resetBout();
+    this.restore=action('Discard',async()=>{
+      const {item,id}=this;
+      const results=await Promise.all([
+        id?state.restore(id,{quiet:true}):'',
+        scene.preview.settings.discard(item.id),
+      ]);
+      this.report(results.filter(Boolean).join(' '),item.id);
     });
-    this.save=action('Save to Source',()=>{
-      const id=this.id;
-      saveDialog.show(id,message=>this.report(message,id));
+    this.original=action('Defaults',()=>{
+      const {item,id}=this;
+      if(id)state.resetOriginal(id);
+      scene.preview.settings.defaults(item.id);
+      this.report('',item.id);
     });
-    this.original=action('Reset Original values',()=>{
-      const {id}=this;
-      if(state.plans(id).some(plan=>plan.key==='balance')&&!window.confirm('Replace this skill’s gameplay draft with the original values?'))return;
-      state.resetOriginal(id);
-      this.report('Original gameplay values loaded as a draft.');
-    });
-    this.original.className='skill-reset-original';
-    actions.append(this.apply,this.restore,this.save);
-    mount.append(back,this.heading,categoryLabel,slots,fields.table,this.status,actions,this.original,this.notice);
+    actions.append(this.save,this.restore,this.original);
+    mount.append(categoryLabel,slots,fields.table);
+    document.getElementById('skill-source-actions').append(actions,this.status,this.notice);
     state.addEventListener('change',event=>this.update(event.detail.replaceInputs),{signal});
     signal.addEventListener('abort',()=>mount.replaceChildren(),{once:true});
   }
 
-  open(id){
-    this.id=id;
-    this.heading.textContent=SKILLS[id].name;
-    this.fields.render(['michael',id]);
-    this.notice.textContent=this.notices.get(id)??'';
-    this.library.hidden=true;
+  open(item){
+    this.item=item;
+    this.id=item.skillId??undefined;
+    if(this.id)this.fields.render(['michael',this.id]);
+    this.notice.textContent=this.notices.get(item.id)??'';
     this.mount.hidden=false;
     this.update(true);
-    this.heading.focus();
   }
 
-  close(){
-    const id=this.id;
-    this.id=null;
-    this.mount.hidden=true;
-    this.library.hidden=false;
-    this.scene.loadout.focusSkill(id);
-  }
-
-  report(message,id=this.id){
+  report(message,id=this.item.id){
     this.notices.set(id,message);
-    if(this.id===id)this.notice.textContent=message;
+    if(this.item.id===id)this.notice.textContent=message;
   }
 
   editRules(){
@@ -92,22 +74,29 @@ export class SkillEditor{
   }
 
   update(replaceInputs){
-    if(!this.id)return;
-    this.fields.update(replaceInputs);
-    const {state,id}=this,rule=state.docs.catalog.draft[id];
-    this.category.value=rule.category;
-    this.category.disabled=Boolean(state.busy);
-    for(const [i,input] of this.slots.entries()){
-      input.checked=rule.slots.includes(SLOT_KEYS[i]);
-      input.disabled=Boolean(state.busy);
+    if(!this.item)return;
+    const {state,id,item}=this,visual=this.scene.preview.settings;
+    const busy=Boolean(state.busy||visual.busy);
+    if(id){
+      this.fields.update(replaceInputs);
+      const rule=state.docs.catalog.draft[id];
+      this.category.value=rule.category;
+      this.category.disabled=busy;
+      for(const [i,input] of this.slots.entries()){
+        input.checked=rule.slots.includes(SLOT_KEYS[i]);
+        input.disabled=busy;
+      }
     }
-    const plans=state.plans(id),pending=state.plans(id,'applied');
+    const plans=id?state.plans(id):[];
+    const pending=id?state.plans(id,'applied'):[];
+    const visualDirty=visual.dirty(item.id);
+    const dirty=visualDirty||plans.length>0;
     const error=state.error(plans)||state.error(pending);
-    this.status.textContent=error||(plans.length?'Unsaved changes. ':'No unsaved changes. ')+
-      (pending.length?'Apply to test the draft.':'The fight uses these values.')+
-      (plans.some(({doc})=>!doc.source)&&!state.busy?' Source saving requires a direct local Vite connection.':'');
-    this.apply.disabled=Boolean(state.busy||!pending.length||error);
-    this.restore.disabled=this.original.disabled=Boolean(state.busy);
-    this.save.disabled=!state.canSave(plans);
+    const unavailable=(plans.length&&!state.canSave(plans))||(visualDirty&&!visual.canSave);
+    this.status.textContent=error||(busy?'Working…':dirty?
+      unavailable?visual.loadError||'Saving requires a local Vite connection.':'Unsaved changes.':'');
+    this.restore.disabled=busy||!dirty;
+    this.original.disabled=busy;
+    this.save.disabled=busy||!dirty||Boolean(error)||Boolean(unavailable);
   }
 }

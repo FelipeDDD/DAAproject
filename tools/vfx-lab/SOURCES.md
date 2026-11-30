@@ -31,10 +31,9 @@ python tools/vfx-lab/generate-sheets.py "/caminho/para/spritefx"
 
 Para criar uma combinação ou variante usando as folhas existentes, edite
 `src/vfx/lab/sequenceEffects.js`. Cada etapa informa o instante inicial, a duração
-e a folha ou forma a desenhar. Para criar uma barra, acrescente uma entrada a
-`LAB_BANKS` em `src/vfx/lab/effects.js`. O campo opcional `keys` preserva os atalhos de uma barra com vagas.
+e a folha ou forma a desenhar. A biblioteca lista automaticamente os efeitos de `LAB_EFFECTS` em `src/vfx/lab/effects.js`.
 
-## Quarta barra e variantes de curadoria
+## PixelFX e variantes de curadoria
 
 As 22 folhas ativas listadas no manifesto `sheets/pixelfx.json` vêm do
 [PixelFX 0.3.1, revisão 5294518](https://github.com/patch-gg/pixelfx/tree/5294518ce7c72e48b6100a744596e0acf57f2826).

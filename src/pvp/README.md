@@ -120,8 +120,8 @@ amostras de vidas anteriores são ignorados. Reentrada/reconexão reinicia o buf
 ## Duas abas locais
 
 1. Em terminais separados, execute `npm run convex`, `npm run realtime:server`
-   e `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`.
-2. Abra `http://localhost:5173` em duas abas com identidades distintas. Se o
+   e `npm run dev -- --host 127.0.0.1 --port 6300 --strictPort`.
+2. Abra `http://localhost:6300` em duas abas com identidades distintas. Se o
    login compartilhado impedir duas sessões, use outro perfil/janela privada.
 3. No host, DEV Tools → **PvP Arena: ON** → **Open PvP Lobby** → **Create PvP
    Lobby**. Na segunda aba, use **Enter Existing Lobby** para escolher uma sala
@@ -150,13 +150,13 @@ Mantenha Convex local e o relay rodando. No terminal do Vite:
 
 ```powershell
 $env:VITE_QUICK_TUNNEL='true'
-npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+npm run dev -- --host 127.0.0.1 --port 6300 --strictPort
 ```
 
 Em outro terminal:
 
 ```powershell
-cloudflared tunnel --url http://127.0.0.1:5173
+cloudflared tunnel --url http://127.0.0.1:6300
 ```
 
 Compartilhe a URL HTTPS gerada e o código do lobby. Ambos abrem essa URL e usam

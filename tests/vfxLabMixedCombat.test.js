@@ -6,6 +6,9 @@ import {ENEMIES} from '../src/vfx/lab/combatEnemy.js';
 import {handOf,LASH} from '../src/vfx/lab/precisionDemo.js';
 
 import {CombatArenaEffects,drawGroundArea} from '../src/vfx/lab/CombatArenaEffects.js';
+import {CombatSkillRunner} from '../src/vfx/lab/CombatSkillRunner.js';
+import {SKILLS} from '../src/vfx/lab/combatSkills.js';
+import {playerBox} from '../src/vfx/lab/combatGeometry.js';
 import sheets from '../tools/vfx-lab/sheets/combat-pixelfx.json' with {type:'json'};
 
 const player={x:400,y:304,displayHeight:64};
@@ -177,4 +180,110 @@ test('repeated mixed fights release every effect object, including frozen landin
     floor.destroy();
     assert.equal(live.size,0);
   }
+});
+
+test('real skills hit training targets without counting them toward encounter victory',()=>{
+  const damage=[];
+  const bout=new CombatBout((_victim,amount,_point,{actor})=>damage.push([actor.id,amount]));
+  const dummy={id:'dummy-0',training:true,enemy:{x:475,y:304,hp:Infinity},
+    spec:{box:({x,y})=>({x:x-10,y:y-32,width:20,height:32})}};
+  bout.trainingTargets=[dummy];
+  bout.started=true;
+  const player={x:470,y:304,displayHeight:64};
+  bout.playerStrike('fire-ring',player,player);
+  assert.deepEqual(damage.map(([id])=>id),[0,'dummy-0']);
+  assert.equal(dummy.enemy.hp,Infinity);
+  assert.ok(dummy.burning);
+  bout.hitEnemy({damage:999},bout.enemies[0],player,player);
+  bout.enemies[0].elapsed=bout.enemies[0].deathMs;
+  bout.areas=[];
+  assert.equal(bout.alive,0);
+  assert.equal(bout.finished,true);
+  bout.continuous=true;
+  bout.reset([]);
+  assert.equal(bout.canCast,true);
+  assert.equal(bout.finished,false);
+  assert.deepEqual(bout.skillTargets,[dummy]);
+});
+
+test('Fire Ring and its cooldown remain available after victory, with an immortal dummy',()=>{
+  const hits=[];
+  const bout=new CombatBout((victim,damage)=>hits.push([victim,damage]),undefined,undefined,{continuous:true,respawnMs:3000});
+  const dummy={id:'dummy',training:true,enemy:{...player,hp:Infinity,training:true},spec:{box:playerBox}};
+  bout.trainingTargets=[dummy];
+  bout.started=true;
+  const runner=new CombatSkillRunner(bout);
+  const fire=()=>runner.use(0,['fire-ring'],player,()=>player);
+  bout.hitEnemy({damage:999},bout.enemies[0],player,player);
+  assert.ok(bout.victory);
+  assert.ok(fire());
+  runner.update(SKILLS['fire-ring'].cast,player);
+  assert.deepEqual(hits.at(-1),['enemy',SKILLS['fire-ring'].damage]);
+  assert.equal(dummy.enemy.hp,Infinity);
+  assert.equal(fire(),false);
+  runner.update(SKILLS['fire-ring'].cooldown,player);
+  assert.ok(fire());
+});
+
+test('a dummy overlapping a monster takes no contact, projectile or ground damage from monsters',()=>{
+  const hits=[];
+  const bout=new CombatBout((victim,damage)=>hits.push([victim,damage]));
+  const [slime]=bout.enemies;
+  const dummy={training:true,enemy:{x:slime.enemy.x,y:slime.enemy.y,displayHeight:64,hp:Infinity},spec:{box:playerBox}};
+  bout.trainingTargets=[dummy];
+  bout.started=true;
+  bout.addArea('haze',slime.id,dummy.enemy);
+  slime.launchShot({x:440,y:280},{x:dummy.enemy.x,y:280},
+    {damage:9,status:'Poisoned',lifetime:1000,speed:100,radius:4});
+  for(let i=0;i<60;i++)bout.update(20,safe);
+  assert.deepEqual(hits,[]);
+  assert.equal(slime.aggro,null);
+  bout.update(16,{...player,x:slime.enemy.x,y:slime.enemy.y});
+  assert.equal(hits.at(-1)[0],'player');
+  assert.ok(bout.playerHp<100);
+});
+
+test('Cleave, Fire Ring, Burning and Tesla report damage actually deducted from monster HP',()=>{
+  const hits=[];
+  const bout=new CombatBout((_victim,damage,_point,{actor})=>hits.push([actor,damage]),undefined,undefined,{continuous:true});
+  bout.reset('big');
+  bout.started=true;
+  const [monster]=bout.enemies;
+  const caster={...player,x:440};
+  const verify=(amount,hit)=>{
+    const hp=monster.enemy.hp;
+    hits.length=0;
+    hit();
+    assert.deepEqual(hits.filter(([actor])=>actor===monster).map(([,damage])=>damage),[amount]);
+    assert.equal(hp-monster.enemy.hp,amount);
+  };
+  verify(SKILLS.cleaver.damage,()=>bout.playerStrike('cleaver',caster,{x:476,y:285}));
+  const ring=SKILLS['fire-ring'];
+  verify(ring.damage,()=>bout.playerStrike('fire-ring',caster,caster));
+  verify(ring.burning.damage,()=>bout.advanceBurning(monster,1000,caster));
+  const runner=new CombatSkillRunner(bout);
+  const tesla=SKILLS.tesla;
+  runner.use(0,['tesla'],caster,()=>monster.enemy);
+  verify(tesla.damage,()=>runner.update(tesla.cast,caster));
+  monster.enemy.hp=1;
+  verify(1,()=>runner.update(tesla.targetCooldownMs,caster));
+});
+test('automatic respawn clears the interrupted fight state without replacing monsters or their HP',()=>{
+  const bout=new CombatBout(undefined,undefined,undefined,{continuous:true,respawnMs:3000});
+  bout.started=true;
+  const [slime]=bout.enemies;
+  slime.enemy.hp=40;
+  slime.shots.push({});
+  bout.hurt(10,player,'Poisoned');
+  bout.hurt(100,player);
+  bout.hurt(10,player);
+  assert.deepEqual([bout.playerHp,bout.respawnRemaining,bout.poison,slime.shots.length],[0,3000,null,0]);
+  assert.equal(bout.advanceRespawn(2999),false);
+  assert.equal(bout.playerHp,0);
+  assert.equal(bout.advanceRespawn(1),true);
+  assert.equal(bout.advanceRespawn(1),false);
+  assert.deepEqual([bout.playerHp,bout.started,bout.enemies[0],slime.enemy.hp],[100,true,slime,40]);
+  bout.hurt(100,player);
+  bout.reset();
+  assert.equal(bout.advanceRespawn(3000),false);
 });

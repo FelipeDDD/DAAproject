@@ -8,5 +8,15 @@
   "meteor": {"category":"ultimate","slots":["R"]},
   "fire-ring": {"category":"ultimate","slots":["R"]},
   "tesla": {"category":"ultimate","slots":["R"]},
-  "healing-parry": {"category":"survival","slots":["LMB","Q","E"]}
+  "healing-parry": {"category":"survival","slots":["LMB","Q","E"]},
+  "sacred-ground": {"category":"survival","slots":["LMB","Q","E"]},
+  "healing-beam": {"category":"survival","slots":["LMB","Q","E"]},
+  "twin-awl": {"category":"damage","slots":["LMB","Q","E"]},
+  "tripwire": {"category":"damage","slots":["Q","E"]},
+  "shard-mantle": {"category":"survival","slots":["Q","E"]},
+  "windstep": {"category":"survival","slots":["Q","E"]},
+  "defensive-ground": {"category":"survival","slots":["Q","E"]},
+  "projectile-reflection": {"category":"survival","slots":["Q","E"]},
+  "temporary-obstacle": {"category":"survival","slots":["Q","E"]},
+  "null-bell": {"category":"survival","slots":["Q","E"]}
 }

@@ -17,7 +17,7 @@ export function resolveTiming(effect,settings={},casting=true){
   const defaults=defaultTiming(effect,settings.variant);
   const {timing}=effect;
   const castMs=effect.preparation&&(casting||effect.preparation.always)?
-    finiteClamped(settings.castMs,defaults.castMs,0,1500):0;
+    finiteClamped(settings.castMs,defaults.castMs,0,effect.preparation.maxMs??1500):0;
   const effectMs=timing?finiteClamped(settings.effectMs,defaults.effectMs,timing.minMs,timing.maxMs):defaults.effectMs;
   const durationMs=effectMs+(timing?.leadMs??0);
   return {castMs,durationMs,speed:timing?.mode==='playback'?effect.durationMs/durationMs:1};

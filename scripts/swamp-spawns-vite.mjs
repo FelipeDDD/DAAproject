@@ -4,13 +4,14 @@ import { join } from 'node:path';
 import { readFootObstacles } from '../src/maps/footCollision.js';
 import { resolveSpawn } from '../src/maps/tiledObjects.js';
 import { SWAMP_AMBUSH, SWAMP_MOB_TERRAIN, SWAMP_PLAYER_FOOT_RADIUS, swampEditorSpawns } from '../src/swamp/mobConfig.js';
-import { createSwampSpawnTerrain } from '../src/swamp/mobMovement.js';
 import { SPAWN_SOURCE_ROUTE, SpawnEdits } from '../src/swamp/spawnEdits.js';
 import { localJsonPlugin } from './local-json-vite.mjs';
 
 export async function validateSwampSource(data,root){
   if(data?.map!=='swamp-v3-large'||data.version!==3||!Array.isArray(data.additions)||!Array.isArray(data.disabled)||
     !data.positions||!data.settings)return 'Expected a complete Swamp V3 spawn document.';
+  // This module also loads monster balance. Keep that editable JSON out of the Vite config dependency graph.
+  const {createSwampSpawnTerrain}=await import(new URL('../src/swamp/mobMovement.js',import.meta.url).href);
   const map=JSON.parse(await readFile(join(root,'public','assets','maps','swamp-v3-large.tmj'),'utf8'));
   const {imagewidth:right,imageheight:bottom}=map.layers.find(layer=>layer.type==='imagelayer'&&layer.name==='Background');
   const terrain=createSwampSpawnTerrain(readFootObstacles(map),{left:0,top:0,right,bottom},

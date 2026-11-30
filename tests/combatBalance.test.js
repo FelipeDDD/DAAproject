@@ -16,6 +16,13 @@ import { boxCenter, playerBox } from '../src/vfx/lab/combatGeometry.js';
 import { SUMMONS } from '../src/vfx/lab/mushroomBoss.js';
 import { AREAS } from '../src/vfx/lab/combatAreas.js';
 
+test('saving an editor document cannot trigger a Vite config restart and discard other drafts',async()=>{
+  const {resolveConfig}=await import('vite');
+  const config=await resolveConfig({},'serve');
+  const editable=['src/combat/balance.json','src/combat/skillCatalog.json','src/vfx/lab/previewSettings.json'];
+  for(const path of editable)assert.ok(!config.configFileDependencies.some(file=>file.endsWith('/'+path)),path);
+});
+
 test('balance schema rejects malformed imports and invalid gameplay limits',()=>{
   assert.equal(validateBalance(original),'');
   assert.equal(validateBalance(current),'');

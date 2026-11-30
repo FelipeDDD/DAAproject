@@ -6,6 +6,7 @@ import { SNAKE } from './snakeEnemy.js';
 import { FROG } from './frogEnemy.js';
 import { MUSHROOM } from './mushroomEnemy.js';
 import { trackAggro } from './combatAggro.js';
+import { hitWithReflectedShot } from './defensiveSkills.js';
 
 const slimeSpec={box:slimeBox,update:updateSlime,onDamaged:onSlimeDamaged,poseMs:350,firstAttack:'jump',deathPose:1440};
 // Keep the live variant objects so editor previews reach both combat modes.
@@ -18,6 +19,13 @@ export const ENEMIES={
   mushroom:MUSHROOM,
 };
 export const DEATH_MS=460;
+
+export function timeAfterStun(actor,dt){
+  if(!(actor.stunMs>0))return dt;
+  const held=Math.min(dt,actor.stunMs);
+  actor.stunMs-=held;
+  return dt-held;
+}
 
 export class CombatEnemy{
   constructor(bout,kind,id,spawn,spec=ENEMIES[kind]){
@@ -53,7 +61,8 @@ export class CombatEnemy{
   }
 
   moveGround(point){
-    Object.assign(this.enemy,this.navigation?this.navigation.terrain.move(this.enemy,point):point);
+    const target=this.navigation?this.navigation.terrain.move(this.enemy,point):point;
+    Object.assign(this.enemy,this.bout.raisedObstacle?.move(this,this.enemy,target)??target);
   }
 
   stop(){
@@ -117,7 +126,7 @@ export class CombatEnemy{
     const body=playerBox(player);
     const stepMs=Math.min(dt,shot.lifetime-shot.elapsed);
     const seconds=stepMs/1000;
-    if(shot.turnRate||shot.lateTurnRate){
+    if(!shot.reflected&&(shot.turnRate||shot.lateTurnRate)){
       const target=boxCenter(body);
       const error=Math.atan2(target.y-shot.y,target.x-shot.x)-shot.angle;
       const turn=Math.atan2(Math.sin(error),Math.cos(error));
@@ -131,9 +140,16 @@ export class CombatEnemy{
     const desired={x:shot.x+Math.cos(shot.angle)*shot.speed*seconds,y:shot.y+Math.sin(shot.angle)*shot.speed*seconds};
     const trace=this.bout.space?.trace(shot,desired,shot.radius);
     const end=trace?.point??desired;
-    const hit=segmentContact(shot,end,body,shot.radius);
+    if(shot.reflected&&hitWithReflectedShot(this,shot,end,player))return false;
+    const hit=!shot.reflected&&segmentContact(shot,end,body,shot.radius);
     const beforeWall=!trace?.blocked||hit&&Math.hypot(hit.x-end.x,hit.y-end.y)>1e-6;
     if(hit&&beforeWall&&this.bout.clearLine(hit,player)){
+      const mirror=this.bout.shotMirror;
+      if(mirror){
+        Object.assign(shot,hit,{angle:shot.angle+Math.PI,elapsed:0,reflected:true});
+        mirror.flash={...hit,at:mirror.age,angle:shot.angle};
+        return true;
+      }
       let blocked=false;
       if(!shot.volley?.hit){
         if(shot.volley)shot.volley.hit=true;
@@ -147,13 +163,15 @@ export class CombatEnemy{
     Object.assign(shot,end);
     if(shot.elapsed>=shot.lifetime||!trace&&(end.x<RING.left||end.x>RING.right||
       end.y<RING.top-(shot.topClearance??45)||end.y>RING.bottom)){
-      if(!shot.special)this.createCloud({x:end.x,y:end.y+24});
+      if(!shot.special&&!shot.reflected)this.createCloud({x:end.x,y:end.y+24});
       return false;
     }
     return true;
   }
 
   update(dt,player){
+    const projectileDt=dt;
+    if(!this.finished)dt=timeAfterStun(this,dt);
     let movementDt=dt;
     if(this.slow){
       const slowedMs=Math.min(dt,this.slow.ms);
@@ -177,11 +195,15 @@ export class CombatEnemy{
       if(this.land.elapsed>=360)this.land=null;
     }
     if(this.shots.length){
-      const remaining=this.shots.filter(shot=>!this.finished&&this.updateShot(shot,dt,player));
+      const remaining=this.shots.filter(shot=>!this.finished&&this.updateShot(shot,projectileDt,player));
       this.shots=this.finished?[]:remaining;
     }
-    if(this.finished)return;
+    if(this.finished||dt===0)return;
+    const wall=this.kind!=='ghost'&&this.bout.raisedObstacle;
+    const before=wall&&{x:this.enemy.x,y:this.enemy.y};
     this.spec.update(this,player,movementDt,dt);
+    // Some ground species add lateral drift directly after their planned step.
+    if(wall)Object.assign(this.enemy,wall.move(this,before,this.enemy));
     this.updateContact(player);
   }
 

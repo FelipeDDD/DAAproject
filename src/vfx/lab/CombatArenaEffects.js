@@ -188,7 +188,9 @@ export class CombatArenaEffects{
     }
     for(const [index,shot] of shots.entries()){
       if(shot.kind==='bolt'){this.showOrb(shot,shot.elapsed,0.36,1,shot.y+15);continue;}
-      const g=this.missiles[index].setPosition(shot.x,shot.y).setRotation(shot.angle).setDepth(shot.y+15);
+      // A returning shot can still be in the air when a new volley is launched.
+      const missile=this.missiles[index]??=floor.scene.add.graphics();
+      const g=missile.setPosition(shot.x,shot.y).setRotation(shot.angle).setDepth(shot.y+15);
       if(shot.special)g.lineStyle(1,color,0.55).strokeCircle(0,0,shot.radius+3);
       if(shot.kind==='glob'){
         const scale=shot.special?0.62:1;

@@ -8,7 +8,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; padding: clamp(10px, 1.4vw, 24px); }
 main { max-width: 1680px; margin: auto; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+header { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:10px; margin-bottom:12px; }
 h1 { margin: 0; font-size: clamp(21px, 4vw, 28px); }
 h2 { margin: 0 0 8px; font-size: 16px; color: #edc990; }
 button, select, #leave {
@@ -16,7 +16,7 @@ button, select, #leave {
 }
 button:enabled, select, #leave { cursor: pointer; }
 button:disabled { opacity: .5; }
-#leave { text-decoration: none; }
+#leave { justify-self:end; text-decoration:none; }
 :is(button,select,#leave):hover { border-color: #e1a963; }
 :focus-visible { outline: 2px solid #e1a963; outline-offset: 2px; }
 
@@ -25,7 +25,7 @@ button:disabled { opacity: .5; }
   gap:12px; align-items:start;
 }
 .lab-panel {
-  max-height:calc(100dvh - 78px); min-width:0; overflow:auto; padding:10px;
+  max-height:clamp(400px,65dvh,790px); min-width:0; overflow:auto; padding:10px;
   border:1px solid #36414d; border-radius:6px; background:#1b242d; font-size:12px;
 }
 .lab-panel label { display:flex; align-items:center; justify-content:space-between; gap:6px; }
@@ -33,19 +33,15 @@ button:disabled { opacity: .5; }
 .lab-panel input { accent-color:#e1a963; }
 .lab-panel input[type="checkbox"] { margin:0; }
 .lab-panel label:has(input[type="checkbox"]) { justify-content:flex-start; }
-#fight-monster, #effect { flex:1; }
+#fight-monster, #effect-search { flex:1; }
 .lab-details { border-top:1px solid #36414d; margin-top:10px; padding-top:7px; }
 .lab-details summary, #fight-boss-debug summary { color:#edc990; cursor:pointer; }
 .lab-details > label, #fight-boss-debug label { margin-top:7px; }
 #fight-boss-debug { margin-top:8px; }
 #fight-boss-info, #fight-status { display:block; margin-top:8px; color:#c9d3dd; }
-#fight-status, #fps { font-variant-numeric:tabular-nums; }
-.lab-modes, .lab-button-row { display:flex; flex-wrap:wrap; gap:5px; }
-.lab-modes { margin-bottom:10px; }
-.lab-modes button { flex:1 1 auto; }
-:is(.lab-modes,#effect-banks) [aria-pressed="true"] { background:#3f3528; border-color:#e1a963; color:#ffe0b1; }
+#fight-status { font-variant-numeric:tabular-nums; }
+.lab-button-row { display:flex; flex-wrap:wrap; gap:5px; }
 .controls { display:grid; gap:7px; }
-#fps { color:#c2cbd4; }
 .reactions { display:grid; gap:6px; margin:8px 0 0; min-width:0; padding:6px 8px 8px; border:1px solid #36414d; }
 .reactions legend { color:#f0c993; padding:0 4px; }
 .timing-controls { display:grid; gap:6px; margin-top:7px; }
@@ -55,75 +51,93 @@ button:disabled { opacity: .5; }
 #timing-hint { color:#b9c3cc; font-size:inherit; }
 
 .arena-frame { position:relative; background:#15191f; }
-#vfx-canvas { width:100%; aspect-ratio:832 / 576; max-height:max(260px,calc(100dvh - 180px)); }
+#vfx-canvas { width:100%; aspect-ratio:832 / 576; max-height:clamp(300px,50dvh,650px); }
 canvas { display:block; image-rendering:pixelated; }
 .arena-actions, #arena-loading {
   position:absolute; top:8px; left:8px; z-index:1; pointer-events:none;
 }
-.arena-actions { display:flex; gap:5px; }
+.arena-actions { display:flex; align-items:flex-start; gap:5px; z-index:6; }
 .arena-actions button { padding:4px 8px; background:#19242eef; font-size:12px; pointer-events:auto; }
-.arena-help { text-align:center; font-size:12px; }
-#effect-hotbar {
-  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(69px,18%),1fr)); gap:5px;
-  margin:8px auto 0;
+#arena-loading { left:50%; transform:translateX(-50%); white-space:nowrap; }
+main .arena-help { margin:4px 0 0; text-align:center; font-size:12px; }
+#effect-search { padding:5px; background:#151c23; color:inherit; border:1px solid #526373; border-radius:4px; font:inherit; }
+#effect-library {
+  display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:5px;
 }
-#effect-banks { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
-.slot-art { image-rendering: pixelated; background-repeat: no-repeat; align-self: center; }
+.lab-library { padding:7px; margin-top:6px; border:1px solid #36414d; background:#1b242d; border-radius:6px; }
+.library-heading,.selected-title { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.library-heading h2 { margin:0; }
+#effect-search { flex:0 1 255px; min-width:0; }
+#library-filters [aria-pressed=true] { border-color:#e1a963; color:#ffe0b1; background:#3f3528; }
+.selected-title { margin-bottom:8px; font-size:16px; }
+.selected-title .slot-art { display:block; }
+#item-equip,#skill-source-actions,#vfx-targets { margin-top:10px; }
+.lab-presets { position:relative; z-index:7; font-size:12px; }
+.lab-presets summary {
+  cursor:pointer; color:#edc990; padding:4px 8px;
+  background:#19242eef; border:1px solid #526373; border-radius:4px;
+}
+.lab-presets[open] summary { border-color:#e1a963; }
+.lab-presets .preset-controls {
+  position:absolute; top:calc(100% + 4px); left:50%; transform:translateX(-50%);
+  width:min(260px, calc(100vw - 20px)); padding:8px;
+  background:#1b242d; border:1px solid #526373; border-radius:6px;
+  box-shadow:0 6px 16px #0008;
+}
+.preset-controls button { padding:4px 8px; }
+#visual-name { color:#c2cbd4; font-size:14px; margin:8px 0 4px; }
+.timing-controls:not(:has(> :not([hidden], small))) { display:none; }
+.slot-art { display:inline-block; image-rendering: pixelated; background-repeat: no-repeat; align-self: center; }
 .effect-slot {
-  position: relative; min-height: 69px; min-width: 0; display: grid;
-  grid-template-rows: 35px auto; justify-items: center; align-items: start;
-  padding: 4px; font-size: 12px; line-height: 1.25;
+  position:relative; flex:0 1 92px; min-height:62px; min-width:0; display:grid;
+  grid-template-rows:32px auto; justify-items:center; align-items:start;
+  padding:3px 2px; font-size:12px; line-height:1.2; overflow-wrap:anywhere;
   background: linear-gradient(155deg,#293541,#161f29);
 }
-.effect-slot kbd {
-  position: absolute; top: 3px; left: 5px;
-  font: 700 10px/1 system-ui,sans-serif; color: #edc990;
-}
-.effect-slot[aria-pressed="true"] { border-color: var(--accent); }
+.effect-slot[aria-pressed="true"] { border-color:var(--accent); background:#3c3528; color:#fff1dc; }
 .effect-slot.is-active { box-shadow: inset 0 -3px var(--accent); }
-.effect-slot:disabled { border-style: dashed; }
+#skill-source-actions output { color:#e4c48d; }
+#skill-source-actions :is(output,p):empty { display:none; }
 main p { margin: 10px 0 0; color: #b9c3cc; }
 .preset-controls { display:grid; gap:5px; }
-.preset-controls :is(input,select) { width:75%; }
+.preset-controls label { display:grid; grid-template-columns:3em minmax(0,1fr); align-items:center; gap:5px; }
+.preset-controls :is(input,select) { width:100%; min-width:0; }
 .preset-controls input { padding:5px; background:#151c23; color:inherit; border:1px solid #526373; border-radius:4px; font:inherit; }
 #combat-storage-status, #combat-compatibility { color:#bccbc0; font-size:12px; }
 :is(#combat-storage-status,#combat-compatibility):empty { display:none; }
 .skill-slots { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; max-width:490px; }
-#combat-slots { grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:8px; }
-#combat-library h3 { margin:9px 0 4px; color:#c2cbd4; font-size:12px; font-weight:600; }
-.skill-library-filters { display:grid; gap:5px; margin-top:10px; }
-.skill-library-filters :is(input,select) { width:75%; }
-.skill-library-filters input {
-  padding:5px; color:inherit; background:#151c23; border:1px solid #526373; border-radius:4px; font:inherit;
-}
-.skill-library-card { position:relative; min-width:0; }
-.skill-library-card .combat-tile { width:100%; height:100%; }
-.skill-library-card.is-incompatible .combat-tile { border-style:dashed; }
-.skill-edit-button {
-  position:absolute; top:3px; right:3px; padding:0; width:23px; height:23px; line-height:1; color:#ffe0b1; z-index:1;
-}
-#combat-skill-editor > h2 { margin-top:10px; }
 #combat-skill-editor select { width:70%; }
 #combat-skill-editor fieldset { display:flex; flex-wrap:wrap; gap:6px 12px; margin:8px 0; border:1px solid #36414d; }
-#combat-skill-editor output { display:block; color:#edc990; margin:8px 0; }
-#combat-skill-editor p:empty { display:none; }
-#combat-skill-editor .skill-reset-original { margin-top:6px; background:transparent; }
 .skill-fields thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .skill-fields tr:not(.balance-stage) { display:grid; grid-template-columns:minmax(0,1fr) auto; border-bottom:1px solid #34424e; }
 .skill-fields tr:not(.balance-stage) > :is(th,td) { border-bottom:0; padding:3px 5px; }
-.skill-fields td:nth-child(2) { grid-column:1; grid-row:2; color:#bccbc0; font-size:11px; padding-top:0; }
-.skill-fields td:nth-child(3) { grid-column:2; grid-row:1 / 3; align-self:center; }
+.skill-fields td { align-self:center; white-space:nowrap; }
 .skill-fields.balance-fields input { width:65px; }
-.library-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
 .combat-tile { position:relative; display:grid; align-content:center; justify-items:center; gap:2px;
   min-width:0; min-height:56px; padding:3px 4px; border:1px solid #4a5966; border-radius:4px;
   color:#edf2f6; background:linear-gradient(155deg,#2b3844,#18212a); font-size:12px; text-align:center; }
 .combat-tile { grid-template-rows:32px auto; }
+.combat-windstep-boot {
+  width:32px; height:32px;
+  background:center / contain no-repeat url('./windstep-boot.png');
+}
 .combat-blood-drop {
-  align-self:center; width:17px; height:17px; transform:rotate(-45deg);
-  border-radius:65% 0 65% 65%; border:1px solid #ff9292;
-  background:radial-gradient(circle at 37% 33%,#ffe1c6 0 10%,#ff7876 16%,#ba263f 54%,#65162f 88%);
-  box-shadow:0 0 8px #e63f596b;
+  position:relative; width:32px; height:32px;
+  background:radial-gradient(circle at 13% 64%,#ff9999 0 1px,transparent 2px),
+    radial-gradient(circle at 86% 23%,#fc6174 0 1px,transparent 2px),
+    radial-gradient(ellipse at 50% 64%,#d322494d 12%,transparent 66%);
+}
+.combat-blood-drop::before {
+  content:""; position:absolute; inset:2px 6px 3px;
+  clip-path:polygon(56% 0,61% 19%,77% 36%,94% 53%,100% 66%,94% 83%,78% 96%,56% 100%,
+    28% 96%,9% 83%,0 66%,5% 52%,22% 37%,39% 23%);
+  background:radial-gradient(ellipse at 32% 52%,#fff0de 0 5%,#ffa189 8%,transparent 15%),
+    radial-gradient(ellipse at 39% 58%,#ff4a51 16%,#d81739 45%,#720e33 64%,#ff7a7f 76%,#90132f 85%);
+}
+.combat-blood-drop::after {
+  content:""; position:absolute; inset:14px 0 3px;
+  border-bottom:2px solid #ff8891; border-left:2px solid #a52246;
+  border-radius:50%; transform:rotate(-23deg);
 }
 .combat-tile kbd { position:absolute; top:3px; left:5px; font:700 10px system-ui; color:#ffd197; z-index:1; }
 .combat-tile[aria-pressed="true"],.combat-tile.just-used { border-color:var(--accent); box-shadow:inset 0 -3px var(--accent); }
@@ -131,10 +145,6 @@ main p { margin: 10px 0 0; color: #b9c3cc; }
   padding:9px; border:1px solid #627689; background:#111a23; color:#e5ecf3; text-align:left;
   white-space:pre-line; line-height:1.45; pointer-events:none; border-radius:4px; }
 .combat-tile:is(:hover,:focus-visible) .combat-tip { display:block; }
-#combat-slots .combat-tile:nth-child(even) .combat-tip { left:auto; right:0; }
-#combat-library .combat-tip { top:auto; bottom:100%; }
-#combat-library .skill-library-card:nth-child(3n + 2) .combat-tip { left:50%; transform:translateX(-50%); }
-#combat-library .skill-library-card:nth-child(3n) .combat-tip { left:auto; right:0; }
 #combat-hud .combat-tip { top:auto; bottom:100%; }
 #combat-hud { margin:auto; }
 #combat-casting { text-align:center; min-height:1.5em; color:#ffd197; font-size:12px; }
@@ -153,19 +163,23 @@ main p { margin: 10px 0 0; color: #b9c3cc; }
 }
 
 .balance-editor {
-  margin-top:8px;
-  padding:0 12px 10px;
+  max-width:500px;
+  margin:6px auto 0;
+  padding:0 10px 10px;
   border:1px solid #36414d;
   border-radius:6px;
   background:#1b242d;
 }
 .balance-editor:not([open]) { padding-bottom:0; }
-.balance-editor summary { padding:8px 0; color:#edc990; cursor:pointer; }
+.balance-editor summary { padding:6px 0; color:#edc990; cursor:pointer; }
+.balance-editor > label { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
 .balance-editor select { max-width:100%; }
 .balance-editor > small { display:block; margin-top:8px; color:#b9c3cc; }
 .balance-editor > output { display:block; margin:8px 0; color:#e8c99b; }
 .balance-fields { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
 .balance-fields th,.balance-fields td { text-align:left; padding:3px 7px; border-bottom:1px solid #34424e; }
+.balance-editor .balance-fields :is(th,td) { padding-inline:5px; }
+.balance-editor .balance-fields :is(th,td):nth-child(n+2) { width:1%; white-space:nowrap; }
 .balance-fields tbody th { font-weight:500; }
 .balance-fields .balance-stage th { padding-top:9px; color:#e8c99b; font-weight:600; }
 .balance-fields .changed { background:#503d2b; }

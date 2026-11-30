@@ -101,6 +101,83 @@
       "cast": 500,
       "cooldown": 18000
     },
+    "sacred-ground": {
+      "damage": 1,
+      "heal": 2,
+      "tickMs": 400,
+      "durationMs": 6000,
+      "radius": 100,
+      "range": 100,
+      "cooldown": 25000
+    },
+    "healing-beam": {
+      "damage": 1,
+      "heal": 2,
+      "tickMs": 150,
+      "durationMs": 2500,
+      "range": 212,
+      "rayPadding": 6,
+      "cooldown": 15000
+    },
+    "twin-awl": {
+      "damage": 9,
+      "critical": 15,
+      "criticalChance": 0.25,
+      "range": 102,
+      "rayPadding": 3,
+      "cast": 290,
+      "followupMs": 650,
+      "cooldown": 2400
+    },
+    "tripwire": {
+      "damage": 20,
+      "stunChance": 0.5,
+      "stunMs": 1200,
+      "range": 148,
+      "radius": 39,
+      "cast": 280,
+      "durationMs": 4500,
+      "cooldown": 12000
+    },
+    "shard-mantle": {
+      "capacity": 20,
+      "cast": 120,
+      "durationMs": 2500,
+      "cooldown": 6900
+    },
+    "windstep": {
+      "boostPercent": 65,
+      "cast": 80,
+      "durationMs": 1350,
+      "cooldown": 4700
+    },
+    "defensive-ground": {
+      "cast": 240,
+      "range": 105,
+      "radius": 57,
+      "blockFraction": 0.5,
+      "durationMs": 4200,
+      "cooldown": 7800
+    },
+    "projectile-reflection": {
+      "cast": 70,
+      "durationMs": 900,
+      "cooldown": 3900
+    },
+    "temporary-obstacle": {
+      "cast": 300,
+      "range": 116,
+      "width": 42,
+      "height": 18,
+      "durationMs": 3800,
+      "cooldown": 6800
+    },
+    "null-bell": {
+      "cast": 180,
+      "radius": 96,
+      "durationMs": 540,
+      "cooldown": 5300
+    },
     "healing-parry": {
       "cooldown": 8000,
       "parry": {

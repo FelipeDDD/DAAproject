@@ -1,4 +1,4 @@
-import { handOf, LASH } from './precisionDemo.js';
+import { drawDrainCharge,handOf,LASH } from './precisionDemo.js';
 import { SENTRY_DEFAULTS,SENTRY_SHEET } from './proximityDemo.js';
 
 const shot=(sheet,at,ms,props={})=>({sheet,at,ms,...props});
@@ -26,14 +26,14 @@ export function addPixelCombinations(effects,add){
   effects.lash.fixedReachPx=LASH.reach;
   effects.drain.clickToCast=true;
   effects.drain.preparation={
-    always:true,durationMs:750,create(scene,_anchor,_nearest,player,{captureAim,durationMs}){
+    always:true,durationMs:750,maxMs:60000,create(scene,_anchor,_nearest,player,{captureAim,durationMs}){
       const g=scene.add.graphics();
       return {update(ms){
         const hand=handOf(player),aim=captureAim?.()??_anchor;
-        const k=ms/durationMs,target=scene.selectedDummy??scene.target;
-        g.clear().setDepth(player.y+5).lineStyle(1,0xc9687c,0.45).lineBetween(hand.x,hand.y,aim.x,aim.y)
-          .lineStyle(1,0xffb1ad).strokeCircle(hand.x,hand.y,7-4*k);
-        if(target&&!scene.resolveSandboxStrike)g.strokeCircle(target.x,target.y-target.displayHeight*0.42,6);
+        drawDrainCharge(g,player,ms,durationMs);
+        g.lineStyle(1,0xc9687c,0.45).lineBetween(0,0,aim.x-hand.x,aim.y-hand.y);
+        const target=scene.selectedDummy??scene.target;
+        if(target&&!scene.resolveSandboxStrike)g.strokeCircle(target.x-hand.x,target.y-target.displayHeight*0.42-hand.y,6);
       },destroy:()=>g.destroy()};
     },
   };

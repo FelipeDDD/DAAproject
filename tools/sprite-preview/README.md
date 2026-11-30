@@ -26,7 +26,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/register-character-s
 
 Run `npm run dev`. Select Felipe normally, then click **All Skins** in Dev Tools to activate the third skin. The wardrobe can switch among Classic, Remastered and Skin test. The override survives room changes and appearance restoration, but is not saved as an unlock or sent to other players. Selection has the four real bases plus a fifth **Felipe — TEST** preview card.
 
-For a backend-free animation comparison, open `http://localhost:5173/tools/sprite-preview/`. All four directions animate beside the existing Remastered art; pause, step or adjust FPS. This page is a development tool, not a production build entry.
+For a backend-free animation comparison, open `http://localhost:6300/tools/sprite-preview/`. All four directions animate beside the existing Remastered art; pause, step or adjust FPS. This page is a development tool, not a production build entry.
 
 ## Runtime recolor test
 

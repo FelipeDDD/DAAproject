@@ -14,7 +14,7 @@ export function smokeAlpha(actor,center,radius,team,{mode='teams',observer='blue
 export function camouflageView(scene,center,radius,settings){
   const target=scene.target;
   const actors=[[scene.player,'blue','You'],[scene.allyDummy,'blue','Felipe'],[target,'red','Sarina']];
-  const rows=actors.map(([sprite,team,name])=>{
+  const rows=actors.filter(([sprite])=>sprite).map(([sprite,team,name])=>{
     const badge=scene.add.text(0,0,name+' · '+(team==='blue'?'A':'B'),{
       fontFamily:'sans-serif',fontSize:'11px',color:team==='blue'?'#a4dfff':'#ffb5aa',stroke:'#171c24',strokeThickness:2,
     }).setOrigin(0.5,1);

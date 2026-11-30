@@ -1,8 +1,10 @@
 import { SheetSequence,createSentryView,drawFlight } from './SheetSequence.js';
 import { SKILLS } from './combatSkills.js';
-import { handOf } from './precisionDemo.js';
+import { drawTacticalSkill } from './tacticalSkillArt.js';
+import { drawDrainCharge } from './precisionDemo.js';
 import { boxCenter } from './combatGeometry.js';
 import { createFireRingView,FIRE_RING_ART_CHARGE_MS,FIRE_RING_ART_RADIUS } from './fireRingVisual.js';
+import { beamImpactPoint,createSacredGroundView,drawHealingBeam } from './healingSkillVisuals.js';
 import sheets from '../../../tools/vfx-lab/sheets/combat-pixelfx.json' with {type:'json'};
 
 export const combatSheets=[...new Set(Object.values(SKILLS).filter(skill=>!skill.meteor)
@@ -10,10 +12,11 @@ export const combatSheets=[...new Set(Object.values(SKILLS).filter(skill=>!skill
 let fireRingSerial=0;
 
 export class CombatSkillView{
-  constructor(scene,action,filter){
+  constructor(scene,action,filter,variant){
     this.scene=scene;
     this.action=action;
     this.filter=filter;
+    this.variant=variant;
   }
 
   sequence(clips){
@@ -25,6 +28,30 @@ export class CombatSkillView{
   draw(){
     const {action,scene}=this;
     const {skill,shot,age}=action;
+    if(skill.technique){
+      if(skill.technique.view){
+        this.defense??=skill.technique.view(scene,action,scene.player,this.variant??skill.effect.defaultVariant);
+        this.defense.update();
+        return;
+      }
+      this.graphics??=scene.add.graphics();
+      drawTacticalSkill(this.graphics,action,scene.player,this.variant);
+      return;
+    }
+    if(skill.shape==='healing-area'){
+      this.ground??=createSacredGroundView(scene,action.anchor,skill.radius,this.variant);
+      this.ground.update(age);
+      return;
+    }
+    if(skill.shape==='healing-channel'){
+      if(!action.beam)return;
+      this.graphics??=scene.add.graphics();
+      const {from,end,contact,direction,hitActor}=action.beam;
+      const tip=hitActor?beamImpactPoint(contact,hitActor.spec.box(hitActor.enemy)):end;
+      this.graphics.setDepth(Math.max(scene.player.y,hitActor?.enemy.y??scene.player.y)+6);
+      drawHealingBeam(this.graphics,from,tip,age,this.variant??skill.effect.defaultVariant,contact,direction);
+      return;
+    }
     if(skill.shape==='missile'){
       if(!action.released)return;
       if(shot){
@@ -41,7 +68,11 @@ export class CombatSkillView{
     if(skill.shape==='self-area'){this.drawFireRing();return;}
     if(skill.shape==='sentry'){this.drawSentry();return;}
     if(skill.meteor){this.drawMeteor();return;}
-    if(skill.castSpeed&&!action.released){this.drawDrainCharge();return;}
+    if(skill.id==='drain'&&!action.released){
+      this.graphics??=scene.add.graphics();
+      drawDrainCharge(this.graphics,scene.player,age,skill.cast);
+      return;
+    }
     this.graphics?.clear();
     this.track??=this.sequence(skill.clips);
     const artAge=skill.artImpactMs===undefined?age-(skill.effect.preparation?skill.cast:0):
@@ -87,24 +118,6 @@ export class CombatSkillView{
       .lineStyle(2,0xffbc71,0.2+0.6*progress).strokeCircle(0,0,skill.radius*progress);
   }
 
-  drawDrainCharge(){
-    const {scene,action}=this;
-    const {skill,age}=action;
-    const hand=handOf(scene.player);
-    const progress=age/skill.cast;
-    this.graphics??=scene.add.graphics();
-    const g=this.graphics.clear().setPosition(hand.x,hand.y).setDepth(scene.player.y+5);
-    g.fillStyle(0x962131,0.32+progress*0.25).fillCircle(0,0,10+progress*5)
-      .fillStyle(0xe34750,0.65+progress*0.35).fillCircle(0,0,3+progress*3)
-      .lineStyle(1,0xff8d87,0.5+progress*0.5).strokeCircle(0,0,9-progress*2)
-      .fillStyle(0xffd2bf,0.55+progress*0.45).fillCircle(0,0,1+progress*2);
-    for(let i=0;i<5;i++){
-      const angle=age/170+i*Math.PI*2/5;
-      const radius=15-progress*7;
-      g.fillStyle(0xff616a,0.45+progress*0.5).fillCircle(Math.cos(angle)*radius,Math.sin(angle)*radius,1+i%2);
-    }
-  }
-
   drawMeteor(){
     const {scene,action,filter}=this;
     const {skill,age,anchor,released}=action;
@@ -133,6 +146,8 @@ export class CombatSkillView{
   }
 
   destroy(){
+    this.defense?.destroy();
+    this.ground?.destroy();
     this.track?.destroy();
     this.meteor?.destroy();
     this.fireRing?.destroy();

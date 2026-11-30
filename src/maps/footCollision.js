@@ -179,6 +179,13 @@ export function createFootCollision(obstacles, {left, top, right, bottom}, radiu
   };
 }
 
+// One solid footprint for a temporary rectangular prop. Uses the same swept
+// circle and tangent slide as a rectangle imported from Tiled.
+export function rectangleFootCollision({x,y,width,height},bounds,radius){
+  const edges=outline(rectangle(x,y,x+width,y+height),true);
+  return createFootCollision([{solid:true,edges,winding:1}],bounds,radius);
+}
+
 export function createCombatSpace(obstacles,bounds){
   const solvers=new Map();
   return {trace(from,to,radius=0.01){

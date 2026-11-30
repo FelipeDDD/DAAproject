@@ -1,17 +1,30 @@
 # Combat Sandbox
 
-Execute `npm run dev` e abra `/tools/vfx-lab/`. Escolha o encontro à esquerda e
-equipe as habilidades à direita. Use **VFX preview** para testar efeitos como
-Tesla Coil na arena e **Skills** para retomar o combate na mesma página.
+### Protótipos defensivos
+
+Em **Library → Em teste**, equipe em Q ou E. O seletor **Variant** muda a apresentação. Os valores de combate ficam em **Edit skill**.
+
+- **Defensive Ground** verifica os pés de Michael a cada golpe ou tick. O campo reduz a perda de HP, inclusive por veneno, e preserva os efeitos de status.
+- **Projectile Reflection** inverte o disparo existente quando ele alcança Michael durante a janela de defesa. O disparo retorna em linha reta, pode errar e aplica seu dano ao primeiro monstro atingido. Golpes corporais, saltos e perigos de chão continuam ativos.
+- **Temporary Obstacle** exige chão livre no fim da preparação. A barreira bloqueia Michael e os monstros terrestres até expirar. O Ghost flutua sobre ela e os projéteis passam. Mobs podem esperar junto à barreira até o caminho abrir.
+- **Null Bell** dissipa áreas hostis alcançadas pelo pulso. Veneno e outros status já aplicados seguem sua duração normal.
+
+Execute `npm run dev` e abra `/tools/vfx-lab/`. A arena reúne combate, dummies
+e previews visuais. Em **Dummies → Count**, escolha zero, um ou dois alvos.
+Os dummies recebem golpes de Michael e exibem dano e reações. Os monstros focam em Michael.
+Somente os monstros contam para a vitória. **No monsters** permite
+treinar ou reproduzir efeitos com a arena vazia.
 
 Escolha um inimigo em **Enemy** ou selecione **Mixed encounter** e clique em **Start** na arena.
 A composição mista inicial tem uma Poison Slime, uma Frost Slime e uma Big Slime.
 Cada seletor permite de zero a três do mesmo tipo. Mushroom tem uma vaga e o
 encontro aceita até seis inimigos no total.
-Alterar a composição prepara a luta. **Reset** repete a composição atual. Use WASD ou
+Alterar a composição prepara a luta. **Restart** repete a composição atual. Use WASD ou
 as setas para mover Michael e o mouse para mirar. **Pause AI** congela os movimentos,
 ataques e status do encontro. Michael ainda pode se mover e atacar. **Show hitboxes**
-mostra as áreas do corpo, dos pés e do projétil. **Reset** reinicia com 100 HP.
+mostra as áreas do corpo, dos pés e do projétil. **Restart** reinicia com 100 HP. **Pause / Resume** congela e retoma a arena, incluindo efeitos, recargas e respawn.
+Depois de derrotar os monstros, o movimento e as habilidades continuam disponíveis. Se Michael cair,
+ele volta ao ponto inicial com 100 HP após 3 segundos. Os monstros mantêm o HP.
 Trocar de inimigo encerra o encontro e mostra o novo adversário em espera.
 
 ## Balance Editor
@@ -52,25 +65,40 @@ O Return Trap também impõe um tempo mínimo de reação na entrada da Snake.
 
 ## Loadout
 
-Em **Loadout**, escolha **LMB**, **Q**, **E** ou **R** e clique numa habilidade compatível. A barra sob a arena muda na hora. O conjunto inicial é Ember Cleave, Copper Lash, Life Steal e Meteor Strike. A biblioteca agrupa as habilidades em **Damage**, **Survival** e **Ultimate**. Passe o mouse sobre o ícone para consultar valores de combate.
+Na biblioteca abaixo da arena, busque pelo nome da habilidade, do efeito ou da variante.
+Clique no cartão e use **Equip LMB/Q/E/R** em **Selected Item**. Os botões seguem as
+regras de slots aplicadas. O conjunto inicial é Ember Cleave, Copper Lash, Life Steal e Meteor Strike.
+Em um cartão **Visual only**, **Test on LMB/Q/E/R** usa o atalho para reproduzir a
+variante visual. **Clear** recupera a habilidade que estava no slot. O atalho fica
+na sessão atual e é limpo ao carregar um preset. **Save preset** grava as habilidades de combate.
+Os filtros **Todos / Aprovados / Em teste** usam a classificação do item. O padrão é **Em teste**.
+A mudança de status já aparece no filtro e fica em rascunho até a gravação visual.
 
-Busque pelo nome ou filtre por categoria na biblioteca. Clique no cartão para equipar a habilidade ou no lápis **Edit skill** para editar seus parâmetros, categoria e slots. **Apply / Test** aplica o rascunho da habilidade para um novo encontro. **Restore Saved** recupera o que está gravado, e **Reset Original values** carrega os valores originais de gameplay como rascunho.
+**Gameplay** aplica as edições válidas à luta atual. Uma recarga em andamento
+mantém o tempo já transcorrido e usa a duração revisada. O tempo de conjuração
+continua separado da recarga. **Visual** mantém a variante e os ajustes de preview no mesmo painel.
 
-**Save to Source** confirma as mudanças da habilidade e grava números em `src/combat/balance.json` e regras de categoria e slots em `src/combat/skillCatalog.json`, pelo Vite local. Os presets continuam guardados no navegador. O Lab usa uma escolha compatível temporária quando um preset antigo contém uma habilidade num slot que ela já não aceita.
+**Save** revisa e grava os ajustes de gameplay, as regras de slot e os rascunhos
+das variantes do item nos arquivos correspondentes pelo Vite local. **Discard**
+recupera os valores salvos. **Defaults** aplica os parâmetros originais de gameplay
+e de preview como rascunho. A seleção de slots e a classificação têm seus próprios campos.
+
+As alterações em tempo real, como a opacidade da camuflagem, aparecem durante
+o preview. Os demais parâmetros visuais entram no próximo **Play**.
 
 No Swamp, o catálogo filtra as novas escolhas por categoria e slot. O primeiro checkpoint continua oferecendo Damage, e Q e E precisam vir de categorias diferentes. R continua dependendo do Mushroom Boss. As escolhas já conquistadas na run mantêm seus IDs, categorias e checkpoints. Healing Parry, Fire Ring e Tesla Coil continuam disponíveis para testes no Sandbox.
 
 ### Tesla Coil
 
-Equipe **Tesla Coil** em R e mire no chão. Depois de **500 ms** de carga, a bobina permanece fixa no ponto selecionado por **6 s**. Ela detecta inimigos em **54 px** e causa **12 HP** por descarga, com um intervalo de **1 s por alvo**. O alcance de colocação é **160 px** e o cooldown é de **18 s**. O caminho de colocação e as descargas respeitam paredes. O lápis ao lado de **Tesla Coil** abre os sete parâmetros. **Sentry** e **Relay array** continuam disponíveis separadamente no VFX Preview.
+Equipe **Tesla Coil** em R e mire no chão. Depois de **500 ms** de carga, a bobina permanece fixa no ponto selecionado por **6 s**. Ela detecta inimigos em **54 px** e causa **12 HP** por descarga, com um intervalo de **1 s por alvo**. O alcance de colocação é **160 px** e o cooldown é de **18 s**. O caminho de colocação e as descargas respeitam paredes. **Gameplay** mostra os sete parâmetros. **Sentry** e **Relay array** continuam disponíveis separadamente no VFX Preview.
 
-Escolha um dos três presets, digite um nome e use **Save preset** para gravar os quatro slots. **Load** recupera esse conjunto. O navegador também guarda a configuração em uso, inclusive edições posteriores ao último Save. O formato local tem versão e usa IDs de habilidade. Reset reinicia a luta com os slots atuais.
+Escolha um dos três presets, digite um nome e use **Save preset** para gravar os quatro slots. **Load** recupera esse conjunto. O navegador também guarda a configuração em uso, inclusive edições posteriores ao último Save. O formato local tem versão e usa IDs de habilidade. **Restart** reinicia a luta com os slots atuais.
 
 A recarga começa ao aceitar o comando e pertence à habilidade, inclusive ao trocar slots ou carregar presets em combate. A faixa de casting mostra quanto falta para o golpe. Stunned interrompe a preparação e a recarga continua. Depois da liberação, o projétil ou a animação pode terminar enquanto outra habilidade é usada. **Pause AI** continua permitindo testar golpes contra alvos imóveis.
 
 Para adicionar uma habilidade, cadastre um ID em `src/vfx/lab/combatSkills.js`, com a miniatura, o efeito e os valores efetivos de combate. Os slots, a biblioteca e os tooltips leem o registro. Reutilize um dos comportamentos de arco, ponta, raio, projétil ou área de chão. Um comportamento novo precisa de resolução em `CombatSkillRunner.js` / `CombatBout.js` e da apresentação correspondente em `CombatSkillView.js`.
 
-Life Steal mede da mão ao centro da hitbox do primeiro alvo atingido. O tooltip lista dano e cura por faixa. Durante os 750 ms de preparação, Michael anda a 30% da velocidade disponível após os outros efeitos de lentidão. O dano aparece sobre o inimigo no acerto. A cura fica limitada pelo teto da faixa e pelo HP retirado do alvo. Cada um dos quatro orbes cura uma parcela inteira quando chega à mão. No último, aparece sobre Michael um único número verde com a cura efetiva total, quando maior que zero. Derrota e Reset cancelam as parcelas e o popup pendentes. Copper Lash sorteia 50% de chance de crítico por alvo tocado pela ponta no estalo.
+Life Steal mede da mão ao centro da hitbox do primeiro alvo atingido. O tooltip lista dano e cura por faixa. Na versão atual, a velocidade cai imediatamente para 30% no início da conjuração e fica nesse valor durante a preparação, após os outros efeitos de lentidão. A versão anterior reduzia a velocidade progressivamente. O dano aparece sobre o inimigo no acerto. A cura fica limitada pelo teto da faixa e pelo HP retirado do alvo. Cada um dos quatro orbes cura uma parcela inteira quando chega à mão. No último, aparece sobre Michael um único número verde com a cura efetiva total, quando maior que zero. Derrota e Reset cancelam as parcelas e o popup pendentes. Copper Lash sorteia 50% de chance de crítico por alvo tocado pela ponta no estalo.
 
 Meteor Strike mantém a área fixa desde o início do aviso. A rocha cai na parte final da preparação e o dano coincide com o primeiro quadro de impacto. Fica para uma próxima rodada comparar o aviso e a queda do Sandbox com a versão do VFX Lab.
 

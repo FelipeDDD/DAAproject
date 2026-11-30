@@ -38,7 +38,7 @@ export class TargetReactions{
     this.serial=0;
   }
 
-  apply(sprite,name,ms,{group=name==='Haste'?'Haste':'status'}={}){
+  apply(sprite,name,ms,{group=name==='Haste'?'Haste':'status',whileActive}={}){
     const frame=reactionFrame(sprite.frame);
     if(!frame||!modules[name]||!(ms>0))return;
     const previous=this.active.findIndex(r=>r.sprite===sprite&&r.group===group);
@@ -49,7 +49,7 @@ export class TargetReactions{
       palette:['#163735','#28544a','#407966','#64aa87','#98dca3','#d3f5bc','#fbffe5']});
     const view=new PixelFxView(this.scene,modules[name],sprite,this.nearest,options,
       {texturePrefix:'lab-reaction-'+(++this.serial)});
-    const entry={sprite,name,group,view,elapsed:0,duration:ms};
+    const entry={sprite,name,group,view,elapsed:0,duration:ms,whileActive};
     this.active.push(entry);
     this.place(entry,0);
   }
@@ -121,7 +121,7 @@ export class TargetReactions{
     const statusDt=pauseStatuses?0:dt;
     for(let i=this.active.length-1;i>=0;i--){
       const r=this.active[i];r.elapsed+=statusDt;
-      if(r.elapsed>=r.duration)this.active.splice(i,1)[0].view.destroy();
+      if(r.elapsed>=r.duration||(r.whileActive&&!r.whileActive()))this.active.splice(i,1)[0].view.destroy();
       else this.place(r,statusDt);
     }
     for(let i=this.numbers.length-1;i>=0;i--){
