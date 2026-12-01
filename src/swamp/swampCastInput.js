@@ -8,7 +8,20 @@ export function bindSwampMovementFocus(scene,signal){
   const {ownerDocument}=canvas;
   const game=canvas.closest('#game');
   const active=()=>scene.sys.isActive();
+  // Phaser clears JustDown on keyup, even when both events land before update.
+  let interactionPress=false;
+  const captureInteraction=(_key,event)=>{
+    if(!event.repeat&&!ownerDocument.hidden)interactionPress=event;
+  };
+  scene.interactKey.on('down',captureInteraction);
+  signal.addEventListener('abort',()=>scene.interactKey.off('down',captureInteraction),{once:true});
+  const consumeInteractionPress=()=>{
+    const press=interactionPress;
+    interactionPress=false;
+    return press;
+  };
   const clearMovement=()=>{
+    consumeInteractionPress();
     if(!active())return;
     const {keyboard}=scene.input;
     // An earlier keydown can still be in Phaser's queue until the frame ends.
@@ -36,6 +49,7 @@ export function bindSwampMovementFocus(scene,signal){
     // Keep the native control behavior and stop only the trip to Phaser.
     if(event.repeat||ownerDocument.hidden||inEditor(event.target))event.stopPropagation();
   },{signal});
+  return consumeInteractionPress;
 }
 
 export function bindSwampCastInput(canvas,use,signal){

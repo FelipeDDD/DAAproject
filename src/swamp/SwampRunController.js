@@ -1,7 +1,10 @@
 import { WorldPrompt } from '../ui/WorldPrompt.js';
 import { resolveSpawn } from '../maps/tiledObjects.js';
-import { SWAMP_MINI_BOSS, SWAMP_RUN, SLOT_KEYS } from './runConfig.js';
+import { nearbyMapTransition } from '../maps/transitions.js';
+import { FORGOTTEN_RUINS, SWAMP_MINI_BOSS, SWAMP_RUN, SLOT_KEYS, isForgottenRuinsArrival } from './runConfig.js';
 import { SwampMiniBoss } from './SwampMiniBoss.js';
+import { SwampSentry } from './SwampSentry.js';
+import { COLLECT_MS,TRAIL_CLEAR_MS,collectCrystalFx,createBossFinale,createUltimateCrystal } from './SwampBossFinale.js';
 import { localSwampRun, prepareCheckpoint, saveSwampRun } from './SwampRun.js';
 import { SwampChoices, SwampSkillHud } from './SwampSkillHud.js';
 import { SwampCombatCasts } from './SwampCombatCasts.js';
@@ -12,35 +15,77 @@ import Phaser from 'phaser';
 import './swampRun.css';
 
 export class SwampRunController {
-  constructor(scene){
+  constructor(scene,arrival){
     this.scene=scene;
     this.mobs=scene.swampMobs;
     this.bout=this.mobs.bout;
     this.run=localSwampRun(scene.game);
     this.miniBoss=new SwampMiniBoss(this.mobs,this.run);
+    this.sentry=new SwampSentry(scene,this.bout);
     this.terrain=createMobTerrain(scene.collisionLayer,scene.physics.world.bounds,scene.playerFootRadius);
     this.prompt=new WorldPrompt(scene,'[E] Collect checkpoint reward');
     this.choices=new SwampChoices(scene,this.run,(category,skill)=>this.choose(category,skill),()=>this.restart());
+    this.createRuinsPortals();
     this.reactions=new TargetReactions(scene,Phaser.Textures.FilterMode.NEAREST);
     this.mobs.onHit=(...hit)=>this.onHit(...hit);
     this.casts=new SwampCombatCasts(scene,this.run,this.bout,()=>this.canCast(),
       amount=>this.reactions.drainResult(scene.player,amount));
-    this.hud=new SwampSkillHud(slot=>{
+    this.hud=new SwampSkillHud(scene,slot=>{
       this.casts.use(slot);
       document.getElementById('game')?.focus({preventScroll:true});
-    });
-    this.enter();
+    },()=>this.swapMiddleSkills());
+    this.enter(arrival);
     this.createControls();
   }
 
-  get blocking(){return this.choices.active||!this.bout.playerHp;}
+  get blocking(){return this.choices.active||!this.bout.playerHp||this.miniBoss.introducing;}
+  get trailOpen(){
+    return this.run.ruinsUnlocked&&(!this.finale?.coverTrail||this.finale.elapsed>=TRAIL_CLEAR_MS);
+  }
   get movementFactor(){return this.bout.stunMs?0:this.bout.speedFactor*this.casts.runner.castSpeed;}
 
-  enter(){
+  enter(arrival){
+    const checkpoint=this.run.activeCheckpoint;
     if(this.run.hp===0)this.respawn();
-    else if(this.run.activeCheckpoint.slot>0)this.placeAt(this.run.activeCheckpoint);
+    else if(!(this.run.canEnterRuins&&isForgottenRuinsArrival(arrival))&&checkpoint!==this.run.config.checkpoints[0])
+      this.placeAt(checkpoint);
     this.refresh();
     this.openPendingChoice();
+  }
+
+  createRuinsPortals(){
+    const {arena,portal}=FORGOTTEN_RUINS;
+    this.ruinsPortals=[
+      {...portal,id:'ruins-gate',label:'Forgotten Ruins'},
+      {x:arena.targetX,y:arena.targetY,radius:portal.radius,id:'ruins-return',label:'Return to Swamp trail'},
+    ];
+    this.ruinsMarkers=this.ruinsPortals.map(({x,y})=>this.scene.add.ellipse(x,y,36,16,0x9872e5,0.3)
+      .setStrokeStyle(1,0xdfc4ff,0.85).setDepth(-1).setVisible(this.trailOpen));
+    this.ruinsPrompt=new WorldPrompt(this.scene,'');
+  }
+
+  nearRuinsPortal(){
+    if(!this.trailOpen||this.blocking)return;
+    const {body}=this.scene.player;
+    const portal=nearbyMapTransition(this.ruinsPortals,body);
+    if(portal&&this.terrain.sees(body.center,portal))return portal;
+  }
+
+  interactWithRuinsPortal(){
+    const portal=this.nearRuinsPortal();
+    if(!portal)return false;
+    if(portal.id==='ruins-return'){
+      const {x,y}=FORGOTTEN_RUINS.checkpoint.position;
+      this.scene.travelTo({targetMap:FORGOTTEN_RUINS.arena.targetMap,targetX:x,targetY:y});
+      return true;
+    }
+    if(!this.choices.showPortal({
+      enter:()=>{if(this.trailOpen&&this.run.canEnterRuins)this.scene.travelTo(FORGOTTEN_RUINS.arena);},
+      leave:()=>{if(this.trailOpen&&this.run.canEnterRuins)this.scene.travelTo(FORGOTTEN_RUINS.mainHall);},
+    }))return false;
+    if(this.run.reachRuinsPortal())saveSwampRun(this.run);
+    this.ruinsPrompt.setVisible(false);
+    return true;
   }
 
   canCast(){
@@ -52,7 +97,7 @@ export class SwampRunController {
 
   nearDrop(){
     if(!this.dropStep||this.blocking)return false;
-    const center=this.scene.player.body.center,point=this.dropStep.drop;
+    const center=this.scene.player.body.center,point=this.dropPoint;
     return Math.hypot(center.x-point.x,center.y-point.y)<=SWAMP_RUN.pickupRange&&this.terrain.sees(center,point);
   }
 
@@ -64,6 +109,11 @@ export class SwampRunController {
 
   collectNearby(){
     if(!this.nearDrop()||!this.run.collect(this.dropStep.id))return false;
+    if(this.dropStep.elite===SWAMP_MINI_BOSS.id){
+      this.collectionFx=collectCrystalFx(this.scene,this.dropPoint);
+      this.collectionMs=0;
+      this.collectionFx.update(0);
+    }
     this.refresh();
     this.openPendingChoice();
     return true;
@@ -71,7 +121,7 @@ export class SwampRunController {
 
   defeatElite(id){
     const step=this.run.next;
-    if(step?.elite!==id||!step.drop||!this.terrain.clear(step.drop)||!this.run.defeat(id))return false;
+    if(step?.elite!==id||!step.drop||!this.terrain.clear(step.drop)||!this.run.defeat(id,this.finale?.point))return false;
     this.refresh();
     return true;
   }
@@ -84,21 +134,47 @@ export class SwampRunController {
   }
 
   openPendingChoice(){
-    if(this.bout.playerHp&&this.run.pendingChoice&&!this.choices.active)this.choices.show(this.run.pendingChoice);
+    if(!this.collectionFx&&this.bout.playerHp&&this.run.pendingChoice&&!this.choices.active)this.choices.show(this.run.pendingChoice);
   }
 
   update(dt){
     const elapsed=Math.min(dt,50);
+    if(this.collectionFx){
+      this.collectionMs+=elapsed;
+      this.collectionFx.update(this.collectionMs);
+      if(this.collectionMs>=COLLECT_MS){
+        this.collectionFx.destroy();
+        this.collectionFx=null;
+      }
+    }
     this.mobs.updateAmbushPreview(elapsed);
     if(!this.bout.playerHp)this.syncCombatHealth();
     this.openPendingChoice();
     if(!this.choices.active){
       if(this.bout.playerHp){
         this.miniBoss.start();
-        this.mobs.update(elapsed);
-        this.casts.update(elapsed);
+        this.miniBoss.update(elapsed,this.reactions);
+        if(this.miniBoss.introducing){
+          const {player}=this.scene;
+          player.setVelocity(0,0);
+          player.setFacing(player.facing,false);
+        }else{
+          this.mobs.update(elapsed);
+          if(this.bout.playerHp)this.sentry.update(elapsed,this.scene.player);
+          this.casts.update(elapsed);
+        }
         this.syncCombatHealth();
         this.checkDefeatedCheckpoint();
+        if(this.finale){
+          const finale=this.finale;
+          finale.elapsed+=elapsed;
+          finale.view.update(finale.elapsed);
+          if(finale.elapsed>=finale.duration){
+            finale.view.destroy();
+            this.finale=null;
+            this.syncDrop();
+          }
+        }
       }else{
         this.deathMs-=elapsed;
         if(this.deathMs<=0)this.respawn();
@@ -106,8 +182,13 @@ export class SwampRunController {
       this.updateReactions(elapsed);
     }
     this.prompt.setVisible(this.nearDrop());
+    for(const marker of this.ruinsMarkers)marker.setVisible(this.trailOpen);
+    const portal=this.nearRuinsPortal();
+    if(portal)this.ruinsPrompt.setText('[E] '+portal.label).setPosition(portal.x,portal.y-22);
+    this.ruinsPrompt.setVisible(Boolean(portal));
+    this.drop?.update?.(elapsed);
     this.miniBoss.updateHud();
-    this.hud.update(this.run,this.casts.runner,this.canCast()&&!this.casts.runner.casting);
+    this.updateSkillHud();
   }
 
   refresh(){
@@ -117,23 +198,50 @@ export class SwampRunController {
     this.scene.gameHud?.setHealth(this.run.hp,SWAMP_RUN.maxHp);
     this.mobs.removeWhere(mob=>mob.enemy.hp&&mob!==this.miniBoss.practiceMob&&this.run.defeated.has(mob.spawnId));
     this.syncDrop();
-    this.hud.update(this.run,this.casts.runner,this.canCast()&&!this.casts.runner.casting);
+    this.updateSkillHud();
+    this.updateDevSkills();
+  }
+
+  updateSkillHud(){
+    const runner=this.casts.runner;
+    const reason=this.bout.stunMs?'Stun':runner.casting?'Casting':'';
+    this.hud.update(this.run,runner,this.canCast(),reason);
+    if(this.swapButton)this.swapButton.disabled=!this.run.canSwapMiddleSkills||this.blocking;
+    const pressed=String(this.run.skillIndicators==='player');
+    if(this.indicatorsButton?.getAttribute('aria-pressed')!==pressed)
+      this.indicatorsButton?.setAttribute('aria-pressed',pressed);
+  }
+
+  updateDevSkills(){
     if(this.devState)this.devState.textContent=SLOT_KEYS.map(
-      (key,i)=>key+' '+(this.run.skills[i]??'locked'),
+      (key,i)=>key+' '+(this.run.equippedSkills[i]??'locked'),
     ).join(' · ');
+  }
+
+  swapMiddleSkills(){
+    if(this.blocking||!this.run.swapMiddleSkills())return;
+    saveSwampRun(this.run);
+    this.updateSkillHud();
+    this.updateDevSkills();
+    document.getElementById('game')?.focus({preventScroll:true});
   }
 
   syncDrop(){
     const next=this.run.pendingDrop;
+    if(this.finale&&next?.elite===SWAMP_MINI_BOSS.id)return;
     if(this.dropStep===next)return;
     this.drop?.destroy();
     this.drop=null;
     this.dropStep=null;
     this.prompt.setVisible(false);
-    if(!next||!this.terrain.clear(next.drop))return;
-    const {x,y}=next.drop;
+    if(!next)return;
+    const ultimate=next.elite===SWAMP_MINI_BOSS.id;
+    const saved=ultimate&&this.run.bossDrop;
+    this.dropPoint=saved&&this.terrain.clear(saved)?saved:next.drop;
+    if(!this.terrain.clear(this.dropPoint))return;
+    const {x,y}=this.dropPoint;
     this.dropStep=next;
-    this.drop=this.scene.add.graphics().setPosition(x,y).setDepth(y+1)
+    this.drop=ultimate?createUltimateCrystal(this.scene,this.dropPoint):this.scene.add.graphics().setPosition(x,y).setDepth(y+1)
       .fillStyle(0xf3ba58,0.25).fillEllipse(0,1,27,11)
       .fillStyle(0x2d2020).fillRoundedRect(-8,-15,16,15,3)
       .lineStyle(1,0xffcd79).strokeRoundedRect(-8,-15,16,15,3)
@@ -144,7 +252,8 @@ export class SwampRunController {
   placeAt(step){
     const {scene}=this;
     const entrance=this.run.config.checkpoints[0].spawn;
-    const point=step.drop&&this.terrain.clear(step.drop)?step.drop:resolveSpawn(scene.source,{targetSpawn:step.spawn??entrance});
+    const location=step.position??step.drop;
+    const point=location&&this.terrain.clear(location)?location:resolveSpawn(scene.source,{targetSpawn:step.spawn??entrance});
     scene.player.setVelocity(0,0);
     scene.player.body.reset(point.x,point.y);
     scene.player.body.updateFromGameObject();
@@ -163,11 +272,13 @@ export class SwampRunController {
     this.scene.gameHud?.setHealth(this.run.hp,SWAMP_RUN.maxHp);
     saveSwampRun(this.run);
     if(this.run.hp)return;
+    this.sentry.reset();
     this.deathMs=SWAMP_RESPAWN_DELAY_MS;
     this.scene.player.setVelocity(0,0).setAlpha(0.35);
     this.scene.input.keyboard.resetKeys();
     this.miniBoss.clearSummons(this.reactions);
     this.reactions.clearStatuses();
+    this.hud.resetRechargeFeedback();
     this.casts.reset();
   }
 
@@ -177,7 +288,11 @@ export class SwampRunController {
     if(actor&&!actor.enemy.hp){
       this.mobs.vanquished.add(actor.spawnId);
       this.reactions.clearStatuses(sprite);
-      if(actor.miniBoss)this.miniBoss.clearSummons(this.reactions);
+      if(actor.miniBoss){
+        this.miniBoss.clearSummons(this.reactions);
+        this.finale?.view.destroy();
+        this.finale=createBossFinale(this.scene,actor,!this.trailOpen);
+      }
     }else if(actor&&status==='Slowed'&&sprite)this.reactions.apply(sprite,status,actor.slow.ms);
     else if(victim==='player'&&status==='Cloud'&&!this.statusName)
       this.reactions.apply(sprite,'Poisoned',760);
@@ -200,8 +315,11 @@ export class SwampRunController {
   }
 
   respawn({testing=false}={}){
+    this.sentry.reset();
+    this.clearFinaleEffects();
     this.placeAt(this.run.respawn());
     this.scene.player.setAlpha(1);
+    this.hud.resetRechargeFeedback();
     this.casts.reset();
     this.reactions.clear();
     this.mobs.resetEncounter(this.run.defeated,{testing});
@@ -223,7 +341,17 @@ export class SwampRunController {
       control.onclick=()=>{control.blur();action();};
       return control;
     };
-    root.append(button('Restart run',()=>this.choices.confirmRestart()));
+    root.append(button('Restart Run',()=>this.choices.confirmRestart()));
+    this.swapButton=button('Swap Q/E',()=>this.swapMiddleSkills());
+    this.swapButton.title='Swap equipped Q and E skills once both are unlocked and compatible.';
+    this.indicatorsButton=button('Indicators near player',()=>{
+      this.run.skillIndicators=this.run.skillIndicators==='player'?'hidden':'player';
+      saveSwampRun(this.run);
+      this.updateSkillHud();
+      document.getElementById('game')?.focus({preventScroll:true});
+    });
+    root.append(this.swapButton,this.indicatorsButton);
+    this.updateSkillHud();
     document.getElementById('play-toolbar')?.append(root);
     this.controls=root;
     if(!import.meta.env.DEV)return;
@@ -266,12 +394,13 @@ export class SwampRunController {
     }),button('Reset mini-boss',()=>{
       status.textContent=!this.blocking&&this.miniBoss.reset(this.reactions)
         ?'Mini-boss reset.':'Start the mini-boss encounter first.';
-    }),button('Damage mini-boss for test',()=>{
+    }),button('Damage mini-boss for test (200 HP)',()=>{
       const mob=this.miniBoss.entry?.mob;
       if(!mob?.enemy.hp||this.blocking){status.textContent='Start the mini-boss encounter first.';return;}
-      this.bout.hitEnemy({damage:mob.enemy.hp},mob,mob.enemy,this.scene.player);
+      this.bout.hitEnemy({damage:200},mob,mob.enemy,this.scene.player);
       this.checkDefeatedCheckpoint();
       status.textContent=this.run.pendingDrop===miniBossStep?'Ultimate reward ready.':
+        mob.escape.state==='fleeing'?'Follow the Mushroom Boss south.':
         mob.enemy.hp?'Mini-boss at '+mob.enemy.hp+' HP. Let the current milestone finish before hitting again.':'Mini-boss defeated.';
     }));
     details.append(this.dev);
@@ -279,6 +408,8 @@ export class SwampRunController {
   }
 
   destroy(){
+    this.sentry.destroy();
+    this.clearFinaleEffects();
     this.choices.destroy();
     this.casts.destroy();
     this.mobs.onHit=null;
@@ -286,9 +417,18 @@ export class SwampRunController {
     this.miniBoss.destroy();
     this.hud.destroy();
     this.prompt.destroy();
+    this.ruinsPrompt.destroy();
+    for(const marker of this.ruinsMarkers)marker.destroy();
     this.drop?.destroy();
     this.controls.remove();
     this.dev?.remove();
     this.scene.gameHud?.resetHealth();
+  }
+
+  clearFinaleEffects(){
+    this.finale?.view.destroy();
+    this.finale=null;
+    this.collectionFx?.destroy();
+    this.collectionFx=null;
   }
 }

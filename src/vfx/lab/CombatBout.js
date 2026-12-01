@@ -156,19 +156,22 @@ export class CombatBout{
   hitEnemy(skill,actor,point,player,critical=false,{periodic=false}={}){
     if(!actor.enemy.hp||!this.playerHp)return 0;
     const damage=critical?skill.critical:skill.damage;
-    const applied=actor.boss?mushroomDamage(actor,damage):Math.min(damage,actor.enemy.hp);
+    const available=actor.boss?mushroomDamage(actor,damage):Math.min(damage,actor.enemy.hp);
+    const applied=available>0?(actor.adjustIncomingDamage?.(available)??available):available;
     if(!applied){
       this.onHit?.('enemy',0,point,{actor,immune:true});
       return 0;
     }
     if(!actor.training)actor.enemy.hp-=applied;
-    if(!periodic&&actor.enemy.hp&&(!actor.navigation||actor.navigation.onDamaged(actor,player)))actor.spec.onDamaged?.(actor,player);
-    if(skill.status&&actor.enemy.hp)actor.slow={...skill.status};
-    if(skill.burning&&actor.enemy.hp)actor.burning={damage:skill.burning.damage,remaining:skill.burning.ms,untilTick:BURN_TICK_MS};
-    if(actor.enemy.hp&&skill.stunChance!==undefined&&this.random()<skill.stunChance){
+    const canApplyEffects=actor.enemy.hp&&!actor.combatSuspended;
+    if(!periodic&&canApplyEffects&&(!actor.navigation||actor.navigation.onDamaged(actor,player)))actor.spec.onDamaged?.(actor,player);
+    if(skill.status&&canApplyEffects)actor.slow={...skill.status};
+    if(skill.burning&&canApplyEffects)actor.burning={damage:skill.burning.damage,remaining:skill.burning.ms,untilTick:BURN_TICK_MS};
+    if(canApplyEffects&&skill.stunChance!==undefined&&this.random()<skill.stunChance){
       actor.stunMs=Math.max(actor.stunMs??0,skill.stunMs);
     }
-    this.onHit?.('enemy',applied,point,{critical,actor,status:skill.status?.name,reaction:skill.reaction});
+    this.onHit?.('enemy',applied,point,{critical,actor,
+      status:actor.combatSuspended?undefined:skill.status?.name,reaction:actor.combatSuspended?undefined:skill.reaction});
     if(!actor.enemy.hp){
       actor.burning=undefined;
       actor.stop();
@@ -368,6 +371,7 @@ export class CombatBout{
         return;
       }
       this.advanceBurning(actor,dt,player);
+      if(actor.combatSuspended)return;
       if(actor.enemy.hp&&actor.boss)tickBossSummons(actor,player,dt);
       actor.update(dt,player);
     });

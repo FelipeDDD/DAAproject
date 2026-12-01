@@ -4,6 +4,7 @@ import { VFX_LAB_TARGET } from './layout.js';
 import { playerBox } from './combatGeometry.js';
 import { REACTIONS } from './targetReactions.js';
 import { timeAfterStun } from './combatEnemy.js';
+import { iceMovementFactor,obstacleGroundStep } from './defensiveSkills.js';
 
 export const dummyCharacters=['sarina','felipe'].map(characterById);
 
@@ -60,8 +61,14 @@ export function mountReactionControls(scene,c,count,signal){
       for(const t of targets){
         const moveMs=timeAfterStun(t.actor,dt);
         if(!t.moving)continue;
-        t.phase+=moveMs/950;
-        t.sprite.setPosition(t.x+42*Math.sin(t.phase),t.y).setDepth(t.y);
+        t.phase+=moveMs*iceMovementFactor(scene.bout,t.sprite)/950;
+        const desired={x:t.x+42*Math.sin(t.phase),y:t.y};
+        const next=obstacleGroundStep(scene.bout,t.actor,t.sprite,desired);
+        if(Math.abs(next.x-desired.x)>.001){
+          const stoppedPhase=Math.asin(Math.max(-1,Math.min(1,(next.x-t.x)/42)));
+          t.phase=Math.cos(t.phase)>0?Math.PI-stoppedPhase:stoppedPhase;
+        }
+        t.sprite.setPosition(next.x,next.y).setDepth(next.y);
         updateCharacterVisual(t.sprite,t.visual,Math.cos(t.phase)>=0?'right':'left',true);
       }
     },

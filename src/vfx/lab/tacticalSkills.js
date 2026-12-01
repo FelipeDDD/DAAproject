@@ -103,12 +103,13 @@ export const tacticalEffects=Object.fromEntries(Object.entries(techniques).map((
   const durationMs=skill.cast+(technique.duration?.(skill)??skill.durationMs);
   return [id,{label:technique.label,icon:technique.icon,color:technique.color,aim:targeted?'pointer':'self',
     durationMs,defaultVariant:technique.variants[0],variants:Object.fromEntries(technique.variants.map(v=>[v,[]])),
-    create(scene,anchor,_filter,player,{settings,captureAim}={}){
-      const a={skill,anchor};
+    create(scene,anchor,_filter,player,{settings,captureAim,combatSkill}={}){
+      const a={skill:skill.width&&combatSkill?combatSkill:skill,anchor};
       if(technique.view){
         if(!targeted)a.anchor={x:player.x,y:player.y};
         const view=technique.view(scene,a,player,settings?.variant??technique.variants[0]);
-        return {update(ms){a.age=ms;a.released=ms>=skill.cast;view.update();},destroy:()=>view.destroy()};
+        return {durationMs:a.skill.cast+a.skill.durationMs,
+          update(ms){a.age=ms;a.released=ms>=a.skill.cast;view.update();},destroy:()=>view.destroy()};
       }
       const g=scene.add.graphics();
       return {update(ms){

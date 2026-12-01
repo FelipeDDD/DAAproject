@@ -768,8 +768,8 @@
         "y": 759
       },
       "triggerPoint": {
-        "x": 302,
-        "y": 768
+        "x": 231,
+        "y": 788
       },
       "falseAlarm": true,
       "repeat": true
@@ -777,7 +777,7 @@
     "editor-mob-31": {
       "spawnType": "ambush",
       "triggerShape": "circle",
-      "triggerRange": 138,
+      "triggerRange": 63,
       "cooldownSeconds": 5,
       "decoyType": "false-alarm",
       "visualOrigin": {
@@ -785,8 +785,8 @@
         "y": 756
       },
       "triggerPoint": {
-        "x": 433,
-        "y": 775
+        "x": 365,
+        "y": 818
       },
       "falseAlarm": true,
       "repeat": true

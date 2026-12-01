@@ -18,5 +18,6 @@
   "defensive-ground": {"category":"survival","slots":["Q","E"]},
   "projectile-reflection": {"category":"survival","slots":["Q","E"]},
   "temporary-obstacle": {"category":"survival","slots":["Q","E"]},
+  "ice-pillar": {"category":"survival","slots":["Q","E"]},
   "null-bell": {"category":"survival","slots":["Q","E"]}
 }

@@ -12,7 +12,7 @@ const newSlimeFields=['damagePercent','jumpDamage','projectileDamage','contactDa
 
 function bounds(path){
   const key=path.at(-1);
-  if(path[1]==='temporary-obstacle'&&(key==='width'||key==='height'))return {min:8,max:72,unit:'px',integer:true};
+  if(['temporary-obstacle','ice-pillar'].includes(path[1])&&(key==='width'||key==='height'))return {min:8,max:72,unit:'px',integer:true};
   if(key==='damagePercent'){
     const {min,max,step}=DAMAGE_PERCENT;
     return {min,max,step,unit:'%',integer:true};
@@ -53,7 +53,7 @@ export function normalizeBalance(data){
   if(player&&typeof player==='object'&&!Array.isArray(player)){
     const missing=['fire-ring','tesla','healing-parry','sacred-ground','healing-beam',
       'twin-awl','tripwire','shard-mantle','windstep','defensive-ground','projectile-reflection',
-      'temporary-obstacle','null-bell'].filter(id=>!Object.hasOwn(player,id));
+      'temporary-obstacle','ice-pillar','null-bell'].filter(id=>!Object.hasOwn(player,id));
     if(missing.length){
       data={...data,michael:{...player,...Object.fromEntries(missing.map(id=>[id,structuredClone(original.michael[id])]))}};
     }

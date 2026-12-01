@@ -1,4 +1,5 @@
 import { LAB_EFFECTS } from './effects.js';
+import { SKILLS } from './combatSkills.js';
 import { CastRangeIndicator } from './CastRangeIndicator.js';
 import { mountTimingControls } from './TimingControls.js';
 import { VfxPlayback } from './Playback.js';
@@ -11,7 +12,7 @@ export function mountArenaPreview(scene,controls,aim,nearest,signal,onStatusChan
   const timing=mountTimingControls(controls,LAB_EFFECTS,{signal,selected:()=>selected,onStatusChange});
   function createEffectView(stage,anchor,{id,preparing,effect,captureAim,durationMs,settings}={}){
     const view=stage.create(scene,anchor??VFX_LAB_TARGET,nearest,scene.player,{
-      durationMs,settings,captureAim,liveSettings:()=>timing.get(id),
+      durationMs,settings,captureAim,combatSkill:SKILLS[id],liveSettings:()=>timing.get(id),
     });
     if(!preparing||effect.castRangePx===undefined)return view;
     const range=new CastRangeIndicator(scene,scene.player);

@@ -1,4 +1,5 @@
 import { SKILLS } from './combatSkills.js';
+import { traceCombatProjectile } from './defensiveSkills.js';
 import { DRAIN_ORBS,handOf,orbArrivalProgress } from './precisionDemo.js';
 import { toward,segmentContact,circleTouchesBox,boxCenter,rayEnd } from './combatGeometry.js';
 import { proximityTrigger,SENTRY_FLASH_MS } from './proximityDemo.js';
@@ -59,13 +60,19 @@ export class CombatSkillRunner{
     return action?.skill.castSpeed??1;
   }
 
-  use(slot,slots,player,captureAim,labTiming){
-    let skill=SKILLS[slots[slot]];
+  canUse(skill){
     const bout=this.bout;
     if(!skill||!bout.started||!(bout.canCast??bout.alive)||bout.finished||bout.stunMs||bout.defending||
       this.casting||this.cooldowns.get(skill.id)>0)return false;
     if(skill.shape==='sentry'&&this.actions.some(action=>action.sentry))return false;
     if(skill.technique&&this.actions.some(a=>a.skill.id===skill.id))return false;
+    return true;
+  }
+
+  use(slot,slots,player,captureAim,labTiming){
+    let skill=SKILLS[slots[slot]];
+    if(!this.canUse(skill))return false;
+    const bout=this.bout;
     if(skill.id==='drain'&&labTiming){
       // Only a Lab cast receives playback overrides. Keep orb arrivals and healing on one clock.
       const {castMs,effectMs}=labTiming;
@@ -203,7 +210,7 @@ export class CombatSkillRunner{
     const {skill,shot}=action;
     const distance=Math.min(skill.speed*dt/1000,skill.range-shot.traveled);
     const desired={x:shot.x+distance*Math.cos(shot.angle),y:shot.y+distance*Math.sin(shot.angle)};
-    const trace=this.bout.space?.trace(shot,desired,skill.missileRadius);
+    const trace=traceCombatProjectile(this.bout,shot,desired,skill.missileRadius);
     const end=trace?.point??desired;
     let nearest=null,min=Infinity;
     for(const actor of this.targets){
@@ -221,6 +228,7 @@ export class CombatSkillRunner{
     action.impactAt=action.age;
     action.anchor={x:shot.x,y:shot.y};
     action.shot=null;
+    if(trace?.pillar&&!nearest)return;
     if(skill.radius){
       for(const actor of this.targets){
         const box=actor.spec.box(actor.enemy);

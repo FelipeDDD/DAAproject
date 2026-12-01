@@ -31,6 +31,11 @@ const recipes=[
 ];
 
 const combat=process.argv.includes('--combat');
+const sentry=process.argv.includes('--sentry');
+const sentryRecipes=[
+  ['summon-rise','spawn/summon-rise',{body:['#170e17','#2c1926','#442334','#59303b','#77454b']}],
+  ['flamethrower','fire/flamethrower'],
+];
 const manifest={};
 const combatRecipes=[
   ...Object.entries(SLIMES).map(([key,{palette}])=>[key,'critters/slime',palette?{palette}:undefined]),
@@ -38,7 +43,7 @@ const combatRecipes=[
   ['combat-meteor','fire/meteor'],
   ['snake','critters/snake'],['frog','critters/frog'],
 ];
-for(const [key,id,options] of combat?combatRecipes:recipes){
+for(const [key,id,options] of sentry?sentryRecipes:combat?combatRecipes:recipes){
   const fx=await loadEffect(id);
   const {w,h,frames}=renderFrames(fx,{actor:false,bg:'none',fps:20,options});
   // Trim once across the animation, retaining the pivot even on sparse frames.
@@ -73,4 +78,5 @@ for(const [key,id,options] of combat?combatRecipes:recipes){
   console.log(id,frames.length,width,height);
 }
 const entries=Object.entries(manifest).map(([name,data])=>'  '+JSON.stringify(name)+': '+JSON.stringify(data));
-writeFileSync(new URL(combat?'combat-pixelfx.json':'pixelfx.json',out),'{\n'+entries.join(',\n')+'\n}\n');
+const filename=sentry?'sentry-pixelfx.json':combat?'combat-pixelfx.json':'pixelfx.json';
+writeFileSync(new URL(filename,out),'{\n'+entries.join(',\n')+'\n}\n');

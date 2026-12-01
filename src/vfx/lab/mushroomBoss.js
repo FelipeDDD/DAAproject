@@ -59,11 +59,12 @@ function armMilestone(actor){
   if(actor.phase==='BossEvent')actor.phase='idle';
   // Shield immediately, but let any committed cast and its native recovery finish.
   boss.event={mark,id:null,released:false};
+  boss.dialogue?.announceMilestone(mark);
 }
 
 export function mushroomDamage(actor,damage){
   const boss=actor.boss;
-  if(boss.event?.mark!==undefined)return 0;
+  if(boss.event?.mark!==undefined||boss.dialogue?.shieldsBoss)return 0;
   const mark=nextMark(actor);
   if(mark!==undefined){
     const room=actor.enemy.hp-thresholdHp(actor,mark);
@@ -148,7 +149,7 @@ function finalWave(actor){
 function queueWave(actor,player,ids,mark,reinforcement=false){
   const {boss}=actor;
   if(!boss.pendingSummons.length)boss.summonWaitMs=0;
-  boss.pendingSummons.push(...ids.map(id=>({id,mark,reinforcement})));
+  boss.pendingSummons.push(...ids.map((id,index)=>({id,mark,reinforcement,announce:reinforcement&&index===0})));
   tickSummonWave(actor,player,0);
 }
 
@@ -157,13 +158,14 @@ export function tickSummonWave(actor,player,dt){
   boss.summonWaitMs=Math.max(0,boss.summonWaitMs-dt);
   if(boss.summonWaitMs)return;
   const tried=new Set();
-  const index=boss.pendingSummons.findIndex(({id,mark,reinforcement})=>{
+  const index=boss.pendingSummons.findIndex(({id,mark,reinforcement,announce})=>{
     if(tried.has(id))return false;
     tried.add(id);
     const summon=bout.summonCreature(actor,SUMMONS[id],player,MUSHROOM_BOSS.emergeMs);
     if(!summon)return false;
     summon.summonWaveMark=mark;
     summon.reinforcement=reinforcement;
+    if(announce)boss.dialogue?.announceReinforcements();
     return true;
   });
   if(index!==-1)boss.pendingSummons.splice(index,1);

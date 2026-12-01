@@ -16,6 +16,7 @@ const skillLabels={
   'defensive-ground':{blockFraction:'Damage reduction',range:'Placement range',radius:'Protected radius'},
   'projectile-reflection':{durationMs:'Reflection window'},
   'temporary-obstacle':{width:'Footprint width',height:'Footprint height',range:'Placement range'},
+  'ice-pillar':{width:'Footprint width',height:'Footprint height',range:'Placement range',radius:'Frozen radius'},
   'null-bell':{durationMs:'Wave travel time',radius:'Maximum wave radius'},
   'twin-awl':{damage:'Damage per thrust',followupMs:'Time between thrusts'},
   tripwire:{radius:'Wire half-length',durationMs:'Armed duration',cast:'Arming time'},

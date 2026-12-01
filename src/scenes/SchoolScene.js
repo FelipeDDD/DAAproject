@@ -10,6 +10,9 @@ import { pvpLobbyAvailable } from '../pvp/config.js';
 import { GAMBLE_MACHINE } from '../gamble/config.js';
 import { gambleMachinePlacement } from '../gamble/placement.js';
 import { GambleMachineController } from '../gamble/GambleMachineController.js';
+import { objectsIn, propertiesOf } from '../maps/tiledObjects.js';
+import { localSwampRun } from '../swamp/SwampRun.js';
+import { FORGOTTEN_RUINS } from '../swamp/runConfig.js';
 import '../gamble/gambleMachine.css';
 
 export class SchoolScene extends MapScene {
@@ -79,7 +82,27 @@ export class SchoolScene extends MapScene {
     }
   }
 
-  enter(destination={}){super.enter(destination);this.secretary?.resetVisit();this.gambleMachine?.resume();}
+  enter(destination={}){
+    super.enter(destination);
+    this.secretary?.resetVisit();
+    this.gambleMachine?.resume();
+    if(import.meta.env.DEV)this.syncForgottenRuinsPortal();
+  }
+
+  syncForgottenRuinsPortal(){
+    const id=FORGOTTEN_RUINS.checkpoint.id;
+    this.mapTransitions=this.mapTransitions.filter(transition=>transition.id!==id);
+    this.ruinsPortalMarker?.destroy();
+    this.ruinsPortalMarker=null;
+    if(!this.scene.manager.keys[FORGOTTEN_RUINS.arena.targetMap]||!localSwampRun(this.game).canEnterRuins)return;
+    const marker=objectsIn(this.source,'Spawns').find(spawn=>spawn.name==='arena');
+    if(!marker)return;
+    const {x,y}=marker;
+    this.mapTransitions.push({id,x,y,radius:propertiesOf(marker).interactionRadius??40,
+      label:FORGOTTEN_RUINS.label,...FORGOTTEN_RUINS.arena});
+    this.ruinsPortalMarker=this.add.ellipse(x,y,36,16,0x9872e5,0.3)
+      .setStrokeStyle(1,0xdfc4ff,0.85).setDepth(0);
+  }
   onLockedMapTransition(transition,time){
     if(transition.targetMap!=='office2')return;
     const started=this.secretary?.onDoorAttempt(time);

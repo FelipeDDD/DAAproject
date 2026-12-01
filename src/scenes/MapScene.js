@@ -386,7 +386,7 @@ export class MapScene extends Phaser.Scene {
     else this.scene.launch(destination.targetMap,arrival);
   }
 
-  update(_time, delta) {
+  update(_time, delta, interactionPress) {
     this.collectibleQuest?.update();
     // Previous physics step displacement includes wall/collision resolution.
     this.presence?.observeMovement(resolvedMovementState(this.player.body));
@@ -401,9 +401,9 @@ export class MapScene extends Phaser.Scene {
     if(this.terminal?.active){this.terminalPrompt.setVisible(false);this.hint.textContent='Terminal · Esc: back to classroom';return;}
     if(this.puzzleTerminal?.active||this.networkTerminal?.active){this.terminalPrompt.setVisible(false);return;}
     if(this.chat?.isInputActive){this.terminalPrompt.setVisible(false);this.quiz?.updateSeatPrompt(false);this.soloStudy?.updateSeatPrompt(false);return;}
-    const interact = Phaser.Input.Keyboard.JustDown(this.interactKey);
+    const interact = interactionPress ?? Phaser.Input.Keyboard.JustDown(this.interactKey);
     const escape = Phaser.Input.Keyboard.JustDown(this.escapeKey);
-    if(interact&&this.interactWithScenePickup?.())return;
+    if(interact&&this.interactWithScenePickup?.(interactionPress))return;
     if(interact&&this.npcQuestInteraction?.canInteract()){
       void this.npcQuestInteraction.interact(_time);return;
     }
@@ -532,7 +532,7 @@ export class MapScene extends Phaser.Scene {
       this.positionInteractionHint();
     }
     if (escape && propertiesOf(this.source).escapeReturn && this.returnDestination) this.travelTo(this.returnDestination);
-    else if(interact&&!nearby)this.onUnhandledInteract?.();
+    else if(interact&&!nearby)this.onUnhandledInteract?.(interactionPress);
   }
 
   positionInteractionHint(){

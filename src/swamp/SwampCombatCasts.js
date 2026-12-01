@@ -24,6 +24,8 @@ export class SwampCombatCasts {
     this.listeners=new AbortController();
     this.views=new Map();
     this.runner=new CombatSkillRunner(bout,onHeal);
+    if(run.swampCooldowns)Object.assign(this.runner,run.swampCooldowns);
+    run.swampCooldowns=null;
     const canvas=scene.game.canvas;
     const signal=this.listeners.signal;
     const aim=trackArenaAim(canvas,scene.cameras.main,{x:scene.player.x+80,y:scene.player.y-20},{signal});
@@ -32,7 +34,7 @@ export class SwampCombatCasts {
   }
 
   use(slot){
-    return this.canUse()&&this.runner.use(slot,this.run.skills,this.scene.player,this.aim);
+    return this.canUse()&&this.runner.use(slot,this.run.equippedSkills,this.scene.player,this.aim);
   }
 
   update(dt){
@@ -56,6 +58,8 @@ export class SwampCombatCasts {
 
   destroy(){
     this.listeners.abort();
+    const {cooldowns,cooldownDurations}=this.runner;
+    this.run.swampCooldowns={cooldowns,cooldownDurations};
     this.reset();
   }
 }

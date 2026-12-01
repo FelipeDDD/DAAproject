@@ -179,16 +179,36 @@ export function createFootCollision(obstacles, {left, top, right, bottom}, radiu
   };
 }
 
-// One solid footprint for a temporary rectangular prop. Uses the same swept
-// circle and tangent slide as a rectangle imported from Tiled.
-export function rectangleFootCollision({x,y,width,height},bounds,radius){
-  const edges=outline(rectangle(x,y,x+width,y+height),true);
-  return createFootCollision([{solid:true,edges,winding:1}],bounds,radius);
+export function rectangleFootObstacle({x,y,width,height}){
+  const points=rectangle(x,y,x+width,y+height);
+  return {kind:'rectangle',points,solid:true,edges:outline(points,true),winding:1};
+}
+
+// Use the same swept circle and tangent slide as a rectangle imported from Tiled.
+export function rectangleFootCollision(footprint,bounds,radius){
+  return createFootCollision([rectangleFootObstacle(footprint)],bounds,radius);
 }
 
 export function createCombatSpace(obstacles,bounds){
   const solvers=new Map();
-  return {trace(from,to,radius=0.01){
+  return {fitsFootprint({x,y,width,height},margin=0){
+    const left=x-margin,right=x+width+margin,top=y-margin,bottom=y+height+margin;
+    if(left<bounds.left||right>bounds.right||top<bounds.top||bottom>bounds.bottom)return false;
+    const center={x:(left+right)/2,y:(top+bottom)/2};
+    return !obstacles.some(obstacle=>{
+      if(obstacle.center){
+        const {x,y}=obstacle.center;
+        return Math.hypot(x-clamp(x,left,right),y-clamp(y,top,bottom))<=obstacle.radius;
+      }
+      if(obstacle.solid&&insidePolygon(center,obstacle.edges))return true;
+      return obstacle.edges.some(edge=>{
+        if(!nearby(edge,left,top,right,bottom))return false;
+        // The two rectangle axes already overlap. Check the edge normal as well.
+        const distance=Math.abs((center.x-edge.a.x)*edge.ty-(center.y-edge.a.y)*edge.tx);
+        return distance<=((right-left)*Math.abs(edge.ty)+(bottom-top)*Math.abs(edge.tx))/2;
+      });
+    });
+  },trace(from,to,radius=0.01){
     if(!isFootPositionClear(obstacles,bounds,radius,from))return {point:{x:from.x,y:from.y},blocked:true};
     if(!solvers.has(radius))solvers.set(radius,createFootCollision(obstacles,bounds,radius));
     const point=solvers.get(radius)(from,to,false);

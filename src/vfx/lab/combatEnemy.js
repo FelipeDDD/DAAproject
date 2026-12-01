@@ -6,7 +6,7 @@ import { SNAKE } from './snakeEnemy.js';
 import { FROG } from './frogEnemy.js';
 import { MUSHROOM } from './mushroomEnemy.js';
 import { trackAggro } from './combatAggro.js';
-import { hitWithReflectedShot } from './defensiveSkills.js';
+import { hitWithReflectedShot,iceMovementFactor,obstacleGroundStep,traceCombatProjectile } from './defensiveSkills.js';
 
 const slimeSpec={box:slimeBox,update:updateSlime,onDamaged:onSlimeDamaged,poseMs:350,firstAttack:'jump',deathPose:1440};
 // Keep the live variant objects so editor previews reach both combat modes.
@@ -62,7 +62,7 @@ export class CombatEnemy{
 
   moveGround(point){
     const target=this.navigation?this.navigation.terrain.move(this.enemy,point):point;
-    Object.assign(this.enemy,this.bout.raisedObstacle?.move(this,this.enemy,target)??target);
+    Object.assign(this.enemy,obstacleGroundStep(this.bout,this,this.enemy,target));
   }
 
   stop(){
@@ -138,7 +138,7 @@ export class CombatEnemy{
       if(shot.maxTurn!==undefined)shot.turnSpent=(shot.turnSpent??0)+Math.abs(correction);
     }
     const desired={x:shot.x+Math.cos(shot.angle)*shot.speed*seconds,y:shot.y+Math.sin(shot.angle)*shot.speed*seconds};
-    const trace=this.bout.space?.trace(shot,desired,shot.radius);
+    const trace=traceCombatProjectile(this.bout,shot,desired,shot.radius);
     const end=trace?.point??desired;
     if(shot.reflected&&hitWithReflectedShot(this,shot,end,player))return false;
     const hit=!shot.reflected&&segmentContact(shot,end,body,shot.radius);
@@ -172,11 +172,12 @@ export class CombatEnemy{
   update(dt,player){
     const projectileDt=dt;
     if(!this.finished)dt=timeAfterStun(this,dt);
-    let movementDt=dt;
+    const fieldFactor=iceMovementFactor(this.bout,this.enemy);
+    let movementDt=dt*fieldFactor;
     if(this.slow){
       const slowedMs=Math.min(dt,this.slow.ms);
       this.slow.ms-=slowedMs;
-      movementDt-=slowedMs*this.slow.percent/100;
+      movementDt-=slowedMs*Math.max(0,fieldFactor-(1-this.slow.percent/100));
       if(this.slow.ms<=0)this.slow=null;
     }
     // Committed travel uses slowed time. Casts and recovery keep their own timing.
@@ -199,11 +200,11 @@ export class CombatEnemy{
       this.shots=this.finished?[]:remaining;
     }
     if(this.finished||dt===0)return;
-    const wall=this.kind!=='ghost'&&this.bout.raisedObstacle;
+    const wall=this.kind!=='ghost'&&(this.bout.raisedObstacle||this.bout.icePillar);
     const before=wall&&{x:this.enemy.x,y:this.enemy.y};
     this.spec.update(this,player,movementDt,dt);
     // Some ground species add lateral drift directly after their planned step.
-    if(wall)Object.assign(this.enemy,wall.move(this,before,this.enemy));
+    if(wall)Object.assign(this.enemy,obstacleGroundStep(this.bout,this,before,this.enemy));
     this.updateContact(player);
   }
 

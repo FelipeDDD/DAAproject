@@ -115,3 +115,7 @@ Os créditos originais permanecem nos módulos distribuídos.
 - CrunchyVFX permite exportar partículas, anéis e impactos como CC0. O aplicativo
   tem licença própria. Para os impactos desta edição foram usadas receitas reproduzíveis
   do spritefx. [CrunchyVFX](https://crunchyvfx.com/)
+
+### Sentinela do Swamp V3
+
+As folhas `pfx-summon-rise` e `pfx-flamethrower` usam `spawn/summon-rise` e `fire/flamethrower` da mesma revisão PixelFX (MIT, Patch e Hugo Duprez). Para reproduzir a exportação, use `node tools/vfx-lab/generate-pixelfx.mjs <checkout-pixelfx> --sentry`. A sentinela mantém o quadro de aparição anterior à dissolução e recorta o jato ao encontrar uma parede.

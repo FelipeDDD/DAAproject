@@ -146,10 +146,10 @@
       "cooldown": 6900
     },
     "windstep": {
-      "boostPercent": 65,
+      "boostPercent": 55,
       "cast": 80,
-      "durationMs": 1350,
-      "cooldown": 4700
+      "durationMs": 2500,
+      "cooldown": 10000
     },
     "defensive-ground": {
       "cast": 240,
@@ -160,17 +160,27 @@
       "cooldown": 7800
     },
     "projectile-reflection": {
-      "cast": 70,
-      "durationMs": 900,
-      "cooldown": 3900
+      "cast": 10,
+      "durationMs": 150,
+      "cooldown": 6000
     },
     "temporary-obstacle": {
       "cast": 300,
       "range": 116,
-      "width": 42,
-      "height": 18,
-      "durationMs": 3800,
-      "cooldown": 6800
+      "width": 32,
+      "height": 64,
+      "durationMs": 4800,
+      "cooldown": 15000
+    },
+    "ice-pillar": {
+      "cast": 350,
+      "range": 132,
+      "width": 32,
+      "height": 22,
+      "radius": 56,
+      "percent": 35,
+      "durationMs": 4500,
+      "cooldown": 8500
     },
     "null-bell": {
       "cast": 180,

@@ -1,7 +1,7 @@
 import { SKILLS } from '../vfx/lab/combatSkills.js';
 import catalog from '../combat/skillCatalog.json' with {type:'json'};
 import { canEquip } from '../combat/skillCatalogSchema.js';
-import { SWAMP_RUN } from './runConfig.js';
+import { FORGOTTEN_RUINS, SWAMP_MINI_BOSS, SWAMP_RUN } from './runConfig.js';
 
 const availableInCampaign=id=>Object.hasOwn(SKILLS,id)&&!SKILLS[id].sandboxOnly;
 
@@ -19,7 +19,7 @@ export class SwampRun {
     if(Array.isArray(saved.ambushReadyAt))this.ambushReadyAt=new Map(saved.ambushReadyAt.filter(entry=>
       Array.isArray(entry)&&typeof entry[0]==='string'&&Number.isFinite(entry[1])));
     for(const step of config.checkpoints){
-      if(step.elite&&defeated.includes(step.elite))this.defeat(step.elite);
+      if(step.elite&&defeated.includes(step.elite))this.defeat(step.elite,saved.bossDrop);
       if(collected.includes(step.id))this.collect(step.id);
       const choice=saved.choices?.[step.slot];
       // Previously earned choices keep their checkpoint and category, even if
@@ -29,10 +29,18 @@ export class SwampRun {
         this.recordChoice(step,choice.category,choice.skill);
       }
     }
+    if(saved.middleSlotsSwapped===true)this.swapMiddleSkills();
+    if(saved.skillIndicators==='hidden')this.skillIndicators='hidden';
+    if(saved.reachedRuinsPortal===true)this.reachRuinsPortal();
     if(Number.isFinite(saved.hp))this.setHealth(saved.hp);
   }
 
   restart(){
+    this.bossDrop=null;
+    this.middleSlotsSwapped=false;
+    this.skillIndicators='player';
+    this.swampCooldowns=null;
+    this.reachedRuinsPortal=false;
     this.choices=this.config.checkpoints.map(()=>null);
     this.defeated=new Set();
     this.collected=new Set();
@@ -42,9 +50,32 @@ export class SwampRun {
   }
 
   get skills(){return this.choices.map(choice=>choice?.skill??null);}
+  get equippedSkills(){
+    const skills=this.skills;
+    if(this.middleSlotsSwapped)[skills[1],skills[2]]=[skills[2],skills[1]];
+    return skills;
+  }
+  get canSwapMiddleSkills(){
+    const [,q,e]=this.equippedSkills;
+    return Boolean(q&&e&&canEquip(this.skillCatalog,q,2)&&canEquip(this.skillCatalog,e,1));
+  }
+  swapMiddleSkills(){
+    if(!this.canSwapMiddleSkills)return false;
+    this.middleSlotsSwapped=!this.middleSlotsSwapped;
+    return true;
+  }
   get next(){return this.config.checkpoints.find(step=>!this.choices[step.slot]);}
+  get ruinsUnlocked(){return this.defeated.has(SWAMP_MINI_BOSS.id);}
+  get canEnterRuins(){return this.ruinsUnlocked&&this.reachedRuinsPortal;}
   get activeCheckpoint(){
+    if(this.canEnterRuins)return FORGOTTEN_RUINS.checkpoint;
     return this.config.checkpoints.findLast(step=>this.choices[step.slot])??this.config.checkpoints[0];
+  }
+
+  reachRuinsPortal(){
+    if(!this.ruinsUnlocked||this.reachedRuinsPortal)return false;
+    this.reachedRuinsPortal=true;
+    return true;
   }
   get pendingDrop(){
     const step=this.next;
@@ -71,9 +102,11 @@ export class SwampRun {
     return !this.config.requireUnusedMiddleCategory||this.choices[step.excludeCategoryFromSlot]?.category!==category;
   }
 
-  defeat(elite){
+  defeat(elite,point){
     if(this.next?.elite!==elite||!elite||this.defeated.has(elite))return false;
     this.defeated.add(elite);
+    if(elite===SWAMP_MINI_BOSS.id&&Number.isFinite(point?.x)&&Number.isFinite(point?.y))
+      this.bossDrop={x:point.x,y:point.y};
     return true;
   }
 
@@ -106,6 +139,10 @@ export class SwampRun {
 
   snapshot(){
     return {version:1,choices:[...this.choices],defeated:[...this.defeated],collected:[...this.collected],
+      ...(this.bossDrop?{bossDrop:this.bossDrop}:{}),
+      ...(this.middleSlotsSwapped?{middleSlotsSwapped:true}:{}),
+      ...(this.skillIndicators==='hidden'?{skillIndicators:'hidden'}:{}),
+      ...(this.canEnterRuins?{reachedRuinsPortal:true}:{}),
       firedTraps:[...this.firedTraps],...(this.ambushReadyAt.size?{ambushReadyAt:[...this.ambushReadyAt]}:{}),
       ...(this.ambushVariant?{ambushVariant:this.ambushVariant}:{}),hp:this.hp};
   }

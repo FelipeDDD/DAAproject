@@ -1,14 +1,19 @@
 import { MapScene } from './MapScene.js';
 import Phaser from 'phaser';
 import { objectsIn,propertiesOf } from '../maps/tiledObjects.js';
-import { createFootCollision,readFootObstacles } from '../maps/footCollision.js';
+import { readFootObstacles } from '../maps/footCollision.js';
 import { isForegroundLayer, mapLayerDepth } from '../maps/layerDepth.js';
 import { preloadSwampMobs, SwampMobs } from '../swamp/SwampMobs.js';
 import { SwampRunController } from '../swamp/SwampRunController.js';
+import { preloadBossFinale } from '../swamp/SwampBossFinale.js';
+import { preloadSwampSentry } from '../swamp/SwampSentry.js';
 import { localSwampRun } from '../swamp/SwampRun.js';
+import { isForgottenRuinsArrival } from '../swamp/runConfig.js';
 import { preloadSwampSkills } from '../swamp/SwampCombatCasts.js';
 import { SWAMP_PLAYER_COMBAT_GEOMETRY,SWAMP_PLAYER_FOOT_RADIUS as FOOT_RADIUS } from '../swamp/mobConfig.js';
 import { bindSwampMovementFocus } from '../swamp/swampCastInput.js';
+import { MINI_ARENA_BARRIERS,SOUTH_TRAIL_BARRIER,swampPassageCollision } from '../swamp/passageBarriers.js';
+import { drawPassageBarrier,playBarrierSpores,preloadPassageBarriers } from '../swamp/passageBarrierArt.js';
 import placement from '../../public/assets/maps/swamp-occlusion/placement.json' with {type:'json'};
 
 const COLLISION_COLORS = {rectangle:0xa9ef9a,polygon:0xffcc6b,polyline:0x61d9ff,ellipse:0xa9ef9a};
@@ -44,13 +49,13 @@ export class LargeSwampScene extends SwampScene {
     const world = this.physics.world;
     const body = this.player.body;
     const obstacles = readFootObstacles(this.source);
-    const resolve = createFootCollision(obstacles, world.bounds, FOOT_RADIUS);
+    this.passageCollision=swampPassageCollision(obstacles,world.bounds,FOOT_RADIUS);
     this.player.setCollideWorldBounds(false);
     const step = delta => {
       if (!body.enable || !body.moves) return;
       const start = {x:body.prev.x + body.halfWidth,y:body.prev.y + body.halfHeight};
       const end = body.center;
-      const position = resolve(start,end);
+      const position=this.passageCollision.resolve(start,end,this.miniArenaClosed,this.southExitOpen,this.swampRun?.trailOpen);
       if (Math.abs(position.x - end.x) + Math.abs(position.y - end.y) < 1e-8) return;
       // Phaser places the sprite in postUpdate. Correct the current step only.
       body.position.set(position.x - body.halfWidth,position.y - body.halfHeight);
@@ -69,7 +74,10 @@ export class LargeSwampScene extends SwampScene {
     if(import.meta.env.DEV){
       preloadSwampMobs(this);
       preloadSwampSkills(this);
+      preloadBossFinale(this,import.meta.env.BASE_URL);
+      preloadSwampSentry(this,import.meta.env.BASE_URL);
     }
+    preloadPassageBarriers(this,import.meta.env.BASE_URL);
     this.load.image(SWAMP_OVERLAY_KEY,import.meta.env.BASE_URL+'assets/maps/swamp-v3-large-background-overlay.png');
     for(const name of Object.keys(placement)){
       this.load.image('swamp-cut-'+name,import.meta.env.BASE_URL+'assets/maps/swamp-occlusion/'+name+'.png');
@@ -79,10 +87,24 @@ export class LargeSwampScene extends SwampScene {
 
   create(destination){
     super.create(destination);
+    this.trailBarrierView=drawPassageBarrier(this,SOUTH_TRAIL_BARRIER);
+    this.arenaBarrierViews=MINI_ARENA_BARRIERS.map(rect=>drawPassageBarrier(this,rect));
+    for(const view of this.arenaBarrierViews)view.setVisible(false);
+    this.southBarrierVisible=false;
+    this.events.once('shutdown',()=>{
+      this.clearSouthBarrierSpores?.();
+      this.clearSouthBarrierSpores=null;
+    });
     this.player.combatGeometry=SWAMP_PLAYER_COMBAT_GEOMETRY;
     const focusListeners=new AbortController();
-    bindSwampMovementFocus(this,focusListeners.signal);
-    this.events.once('shutdown',()=>focusListeners.abort());
+    this.consumeInteractionPress=bindSwampMovementFocus(this,focusListeners.signal);
+    this.events.on('sleep',this.consumeInteractionPress);
+    this.events.on('pause',this.consumeInteractionPress);
+    this.events.once('shutdown',()=>{
+      focusListeners.abort();
+      this.events.off('sleep',this.consumeInteractionPress);
+      this.events.off('pause',this.consumeInteractionPress);
+    });
     if (import.meta.env.DEV) this.swampCollisionControl=this.createCollisionDebug();
     const background=this.source.layers.find(layer=>layer.type==='imagelayer'&&layer.name==='Background');
     // Mirror the Tiled image layer transform without changing the authored map.
@@ -133,7 +155,7 @@ export class LargeSwampScene extends SwampScene {
     const hide=()=>label.remove();
     if(import.meta.env.DEV){
       this.swampOcclusionControl=label;
-      this.createSwampRun();
+      this.createSwampRun(destination);
     }else{
       show();
       this.events.on('sleep',hide);
@@ -146,10 +168,20 @@ export class LargeSwampScene extends SwampScene {
     }
   }
 
-  createSwampRun(){
-    const start=()=>{
+  enter(destination={}){
+    if(isForgottenRuinsArrival(destination)){
+      const unlocked=this.swampRun
+        ?this.swampRun.trailOpen&&this.swampRun.run.canEnterRuins
+        :localSwampRun(this.game).canEnterRuins;
+      if(!unlocked)destination={targetSpawn:'default'};
+    }
+    super.enter(destination);
+  }
+
+  createSwampRun(destination){
+    const start=(_systems,arrival)=>{
       this.swampMobs??=new SwampMobs(this,localSwampRun(this.game));
-      this.swampRun??=new SwampRunController(this);
+      this.swampRun??=new SwampRunController(this,arrival);
       this.swampMobs.editor.advanced.append(this.swampOcclusionControl);
     };
     const stop=()=>{
@@ -158,7 +190,7 @@ export class LargeSwampScene extends SwampScene {
       this.swampMobs?.destroy();
       this.swampMobs=null;
     };
-    start();
+    start(null,destination);
     this.events.on('wake',start);
     this.events.on('sleep',stop);
     this.events.once('shutdown',()=>{
@@ -168,23 +200,42 @@ export class LargeSwampScene extends SwampScene {
     });
   }
 
-  interactWithScenePickup(){
+  interactWithScenePickup(event){
     const run=this.swampRun;
-    return run?.acceptsInteractionKey(this.interactKey.originalEvent)&&run.collectNearby();
+    return run?.acceptsInteractionKey(event)&&(run.collectNearby()||run.interactWithRuinsPortal());
   }
-  onUnhandledInteract(){
+  onUnhandledInteract(event){
     const run=this.swampRun;
-    if(run?.acceptsInteractionKey(this.interactKey.originalEvent))run.casts.use(2);
+    if(run?.acceptsInteractionKey(event))run.casts.use(2);
+  }
+
+  get miniArenaClosed(){
+    return this.swampRun?.miniBoss.active??false;
+  }
+
+  get southExitOpen(){
+    return this.swampRun?.miniBoss.southExitOpen??false;
   }
 
   update(time,delta){
+    const interactionPress=this.consumeInteractionPress();
     if(!this.swampRun?.blocking){
       const speed=this.player.speed;
       this.player.speed*=this.swampRun?.movementFactor??1;
-      try{super.update(time,delta);}
+      try{super.update(time,delta,interactionPress);}
       finally{this.player.speed=speed;}
     }
     this.swampRun?.update(delta);
+    this.trailBarrierView.setVisible(!this.swampRun?.trailOpen);
+    const closed=this.miniArenaClosed;
+    const southVisible=closed&&!this.southExitOpen;
+    this.arenaBarrierViews[0].setVisible(closed);
+    this.arenaBarrierViews[1].setVisible(southVisible);
+    if(this.southBarrierVisible!==southVisible){
+      this.clearSouthBarrierSpores?.();
+      this.clearSouthBarrierSpores=closed&&!southVisible?playBarrierSpores(this,MINI_ARENA_BARRIERS[1]):null;
+      this.southBarrierVisible=southVisible;
+    }
   }
 
   createCollisionDebug(){
@@ -195,6 +246,11 @@ export class LargeSwampScene extends SwampScene {
     label.title = 'Green: rectangle · Gold: polygon · Blue: polyline · Pink: feet';
     const outlines = this.add.graphics().setDepth(this.physics.world.bounds.height + 3).setVisible(false);
     const feet = this.add.graphics().setDepth(outlines.depth + 1).setVisible(false);
+    const arenaBarriers=MINI_ARENA_BARRIERS.map(()=>this.add.graphics().setDepth(outlines.depth).setVisible(false));
+    const drawBarrier=(graphics,{x,y,width,height})=>graphics.fillStyle(0xa9ef9a,0.12)
+      .lineStyle(2,0xa9ef9a,0.85).fillRect(x,y,width,height).strokeRect(x,y,width,height);
+    const trailOutline=drawBarrier(this.add.graphics().setDepth(outlines.depth),SOUTH_TRAIL_BARRIER).setVisible(false);
+    MINI_ARENA_BARRIERS.forEach((barrier,i)=>drawBarrier(arenaBarriers[i],barrier));
     for (const obstacle of this.collisionLayer) {
       const color=COLLISION_COLORS[obstacle.kind];
       outlines.fillStyle(color,0.12).lineStyle(2,color,0.85);
@@ -206,7 +262,10 @@ export class LargeSwampScene extends SwampScene {
     }
     const drawFeet = () => {
       const visible=checkbox.checked&&Boolean(this.swampMobs?.editor.open);
+      trailOutline.setVisible(visible&&!this.swampRun?.trailOpen);
       if(outlines.visible!==visible){outlines.setVisible(visible);feet.setVisible(visible);}
+      arenaBarriers[0].setVisible(visible&&this.miniArenaClosed);
+      arenaBarriers[1].setVisible(visible&&this.miniArenaClosed&&!this.southExitOpen);
       if(!visible)return;
       const {x,y} = this.player.body.center;
       feet.clear().lineStyle(2,0xff84c6).strokeCircle(x,y,FOOT_RADIUS);

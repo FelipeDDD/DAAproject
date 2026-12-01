@@ -4,7 +4,7 @@ import { CombatBout } from '../src/vfx/lab/CombatBout.js';
 import { CombatSkillRunner } from '../src/vfx/lab/CombatSkillRunner.js';
 import { SKILLS } from '../src/vfx/lab/combatSkills.js';
 import { groundArea } from '../src/vfx/lab/combatAreas.js';
-import { createCombatSpace } from '../src/maps/footCollision.js';
+import { createCombatSpace,readFootObstacles } from '../src/maps/footCollision.js';
 import { RING } from '../src/vfx/lab/combatGeometry.js';
 import { canEquip } from '../src/combat/skillCatalogSchema.js';
 import catalog from '../src/combat/skillCatalog.json' with {type:'json'};
@@ -133,4 +133,55 @@ test('Null Bell only removes reachable hostile ground hazards as its radius expa
   runner.update(skill.durationMs,player);
   assert.deepEqual(bout.areas,[far,ally,blocked]);
   assert.ok(bout.poison);
+});
+
+test('placement fits a wide shallow footprint near the rim and rejects an enclosed map obstacle',()=>{
+  const {left,top}=RING;
+  const rect={x:left+5,y:top+4,width:72,height:8};
+  const space=objects=>createCombatSpace(readFootObstacles({layers:[{name:'Collision',type:'objectgroup',objects}]}),RING);
+  assert.ok(space([]).fitsFootprint(rect,4));
+  assert.ok(!space([]).fitsFootprint({...rect,y:top+3},4));
+  assert.ok(!space([{x:left+28,y:top+6,width:3,height:2}]).fitsFootprint(rect,4));
+  assert.ok(space([{x:left+28,y:top+18,width:3,height:2}]).fitsFootprint(rect,4));
+});
+
+test('ice blocks ground and missiles on both sides, coexists with the barricade and expires cleanly',()=>{
+  const {bout,player,aim,cast,actor,runner,skill}=encounter('ice-pillar');
+  cast();
+  assert.ok(bout.icePillar);
+  const {x,y}=aim;
+  const enemyShot=()=>({x:x+52,y:y-18,angle:Math.PI,speed:400,elapsed:0,lifetime:1000,radius:3,damage:12});
+  assert.equal(actor.updateShot(enemyShot(),250,player),false);
+  assert.equal(bout.playerHp,100);
+  const hp=actor.enemy.hp;
+  const missile={skill:SKILLS.fireball,shot:{x:x-42,y:y-18,angle:0,traveled:0},age:100};
+  runner.advanceShot(missile,1000,player);
+  assert.equal(missile.shot,null);
+  assert.ok(missile.anchor.x<x);
+  assert.equal(actor.enemy.hp,hp);
+  actor.moveGround(player);
+  assert.ok(actor.enemy.x>=x+skill.width/2);
+  assert.ok(runner.use(2,[null,null,'temporary-obstacle'],player,()=>({x,y:y+60})));
+  runner.update(SKILLS['temporary-obstacle'].cast,player);
+  assert.ok(bout.icePillar&&bout.raisedObstacle);
+  runner.update(skill.durationMs,player);
+  assert.equal(bout.icePillar,null);
+  assert.equal(actor.updateShot(enemyShot(),250,player),false);
+  assert.equal(bout.playerHp,88);
+});
+
+test('ice field slows travel only while inside and preserves stronger timed slows',()=>{
+  const {bout,player,aim,actor,runner,cast,skill}=encounter('ice-pillar');
+  cast();
+  const timings=[];
+  actor.spec={...actor.spec,update:(_actor,_player,move,dt)=>timings.push([Math.round(move),dt])};
+  actor.enemy.x=aim.x+skill.radius-1;
+  actor.update(100,player);
+  actor.slow={percent:70,ms:50};
+  actor.update(100,player);
+  actor.enemy.x=aim.x+skill.radius+1;
+  actor.update(100,player);
+  assert.deepEqual(timings,[[65,100],[48,100],[100,100]]);
+  runner.reset();
+  assert.equal(bout.icePillar,null);
 });

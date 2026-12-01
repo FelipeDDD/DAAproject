@@ -47,7 +47,7 @@ test('arena tutorial fades, can close immediately, and overlay cleanup removes a
   const documentRef=fakeDocument(),gameRoot=new FakeElement('div');
   const hud=new ArenaHudOverlay({game:{canvas:{parentElement:gameRoot}}},{documentRef});
   hud.showTutorial();assert.equal(hud.tutorial.hidden,false);assert.equal(hud.tutorial.classList.contains('visible'),true);
-  assert.match(hud.tutorial.textContent,/SPACE or 0/);
+  assert.match(hud.tutorial.textContent,/SPACE, 0 or click to attack/);
   hud.hideTutorial({immediate:true});assert.equal(hud.tutorial.hidden,true);
   hud.destroy();assert.equal(gameRoot.children.length,0);assert.equal(hud.destroyed,true);
   assert.equal(gameRoot.classList.contains('arena-hud-space'),false);

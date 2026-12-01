@@ -10,7 +10,27 @@ export const SWAMP_MINI_BOSS = {
   activationRadius:145,
   arena:{left:90,right:650,top:175,bottom:610},
   checkpointDrop:{x:350,y:500},
+  escape:{
+    hpThreshold:40,
+    speed:152,
+    southApproach:{x:335,y:584},
+    corner:{x:378,y:1126},
+    negotiationRadius:112,
+    pace:{width:32,height:16,speed:22,pauseMs:3200},
+  },
 };
+
+export const FORGOTTEN_RUINS = {
+  label:'Forgotten Ruins',
+  portal:{x:1016,y:1284,radius:40},
+  checkpoint:{id:'forgotten-ruins',position:{x:1016,y:1308}},
+  arena:{targetMap:'swamp-v3-large',targetX:1016,targetY:1110},
+  mainHall:{targetMap:'school',targetSpawn:'arena-return'},
+};
+
+export function isForgottenRuinsArrival({targetSpawn,targetX,targetY}={}){
+  return !targetSpawn&&targetX===FORGOTTEN_RUINS.arena.targetX&&targetY===FORGOTTEN_RUINS.arena.targetY;
+}
 
 export const SWAMP_RUN = {
   storageKey:'daa.swamp-v3.run.v1',

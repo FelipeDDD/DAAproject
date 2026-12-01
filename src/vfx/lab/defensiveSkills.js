@@ -1,6 +1,7 @@
 import { rectangleFootCollision } from '../../maps/footCollision.js';
 import { createDefenseView } from './defensiveSkillView.js';
 import { RING,boxesOverlap,circleTouchesBox,playerFeetBox,segmentContact } from './combatGeometry.js';
+import { icePillarShape,iceProjectileContact } from './icePillarShape.js';
 
 function register(bout,key,action,cleanup){
   bout[key]=action;
@@ -14,25 +15,46 @@ function register(bout,key,action,cleanup){
 function raiseObstacle(a,runner,player){
   const {anchor,skill}=a,{bout,sentrySpace}=runner;
   const rect={x:anchor.x-skill.width/2,y:anchor.y-skill.height/2,width:skill.width,height:skill.height};
-  // Reserve clearance around the footprint, including the arena rim. A cast
-  // may become occupied during preparation, so validate again at release.
-  const clearance=Math.hypot(rect.width,rect.height)/2+4;
+  const ice=skill.id==='ice-pillar';
+  const other=ice?bout.raisedObstacle:bout.icePillar;
   const occupied=boxesOverlap(rect,player.body??playerFeetBox(player))||
+    (other&&boxesOverlap(rect,other.rect))||
     runner.targets.some(actor=>actor.enemy.hp&&circleTouchesBox(actor.enemy,footRadius(actor),rect));
-  if(occupied||sentrySpace?.trace(anchor,anchor,clearance).blocked){
+  if(occupied||sentrySpace&&!sentrySpace.fitsFootprint(rect,4)){
     a.failed=true;
     return;
   }
   const solvers=new Map();
+  a.rect=rect;
+  if(ice)a.projectileOutline=icePillarShape(skill,1,anchor).outline;
   a.move=(actor,from,to)=>{
     const radius=footRadius(actor);
     if(!solvers.has(radius))solvers.set(radius,rectangleFootCollision(rect,RING,radius));
     return solvers.get(radius)(from,to);
   };
-  register(bout,'raisedObstacle',a,bout.addObstacleCollider?.(rect));
+  register(bout,ice?'icePillar':'raisedObstacle',a,bout.addObstacleCollider?.(rect));
 }
 
 const footRadius=actor=>Math.max(6,9*(actor.spec.size??1));
+const obstacleActive=a=>a.age<a.skill.cast+(a.failed?220:a.skill.durationMs);
+
+export function traceCombatProjectile(bout,from,to,radius){
+  const terrain=bout.space?.trace(from,to,radius);
+  const pillar=bout.icePillar;
+  const hit=pillar&&iceProjectileContact(from,terrain?.point??to,pillar.projectileOutline,radius);
+  return hit?{point:hit,blocked:true,pillar:true}:terrain;
+}
+
+export function obstacleGroundStep(bout,actor,from,to){
+  const clipped=bout.raisedObstacle?.move(actor,from,to)??to;
+  return bout.icePillar?.move(actor,from,clipped)??clipped;
+}
+
+export function iceMovementFactor(bout,point){
+  const pillar=bout.icePillar;
+  return pillar&&Math.hypot(point.x-pillar.anchor.x,point.y-pillar.anchor.y)<=pillar.skill.radius?
+    1-pillar.skill.percent/100:1;
+}
 
 export function hitWithReflectedShot(actor,shot,end,player){
   let nearest,contact,min=Infinity;
@@ -82,7 +104,13 @@ export const defensiveTechniques={
     label:'Temporary Obstacle',icon:'pfx-roots',color:'#d2bb92',placed:true,variants:['Basalt Gate','Briar Spire'],
     description:'Raise a short barricade on clear ground. Blocks feet. Flying ghosts and missiles pass over.',
     release:raiseObstacle,
-    update:(a)=>a.age<a.skill.cast+(a.failed?220:a.skill.durationMs),
+    update:obstacleActive,
+  },
+  'ice-pillar':{
+    view:createDefenseView,label:'Ice Pillar',icon:'pfx-prism',color:'#9ce7ff',placed:true,
+    variants:['Glacier Monolith','Rime Cathedral'],
+    description:'Raise solid ice that stops ground movement and missiles. Frost slows enemies inside its field.',
+    release:raiseObstacle,update:obstacleActive,
   },
   'null-bell':{
     view:createDefenseView,
