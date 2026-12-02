@@ -28,7 +28,6 @@ export default defineConfig({
     },
   },
   server: {
-    port: 6300,
     // Temporary Quick Tunnel testing; opt in only in the Vite terminal.
     allowedHosts: process.env.VITE_QUICK_TUNNEL === 'true' ? ['.trycloudflare.com'] : [],
     // In Quick Tunnel mode, share the Vite hostname for both the UI and Convex.
