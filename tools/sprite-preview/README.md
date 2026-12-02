@@ -24,9 +24,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/register-character-s
 
 ## Try it
 
-Run `npm run dev`. Select Felipe normally, then click **All Skins** in Dev Tools to activate the third skin. The wardrobe can switch among Classic, Remastered and Skin test. The override survives room changes and appearance restoration, but is not saved as an unlock or sent to other players. Selection has the four real bases plus a fifth **Felipe — TEST** preview card.
+Run `npm run dev`. Select Felipe normally, then click **All Skins** in Dev Tools to activate the third skin. The wardrobe can switch among Classic, Remastered and Skin test. The selector lists four bases. Register a `testVisual` on a base to use the optional fifth slot. The gallery compares that prototype with its base's third skin by default. Set `testVisual.compareStyle` to `'new'` to compare with Remastered.
 
-For a backend-free animation comparison, open `http://localhost:6300/tools/sprite-preview/`. All four directions animate beside the existing Remastered art; pause, step or adjust FPS. This page is a development tool, not a production build entry.
+For a backend-free animation comparison, open `http://localhost:5173/tools/sprite-preview/`. All four directions animate beside the existing Remastered art; pause, step or adjust FPS. This page is a development tool, not a production build entry.
 
 ## Runtime recolor test
 
@@ -51,7 +51,7 @@ The image-generation tool produced the raw art. A second generation corrected re
 Rebuild on Windows (draft sources are ignored by Git; copy the raw source to another PC first):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/register-character-sheet.ps1 -Source assets-drafts/character-customization/felipe-walk-raw-v2.png -OutputPrefix public/assets/characters/experimental/felipe-level3-hd -FrameWidth 128 -FrameHeight 144 -ContentHeight 132 -PreviewScale 2
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/register-character-sheet.ps1 -Source assets-drafts/character-customization/felipe-walk-raw-v2.png -OutputPrefix assets-drafts/character-customization/felipe-level3-rebuild -FrameWidth 128 -FrameHeight 144 -ContentHeight 132 -PreviewScale 2
 ```
 
 The normalizer rejects missing frames, touching crop boundaries and overflowing output. It does not generate poses or scale each frame independently. The source PNG remains flattened and unchanged; the runtime material mask produces the recolored test texture. This is not yet a third wardrobe unlock.
@@ -82,3 +82,8 @@ Edit this existing Felipe spritesheet. Preserve its exact SIX-column FOUR-row la
 Their walk cycle has too many repeated wide-stride silhouettes. Replace ONLY the LEG POSES in columns THREE and FIVE (1-based columns) of both side-facing rows with proper PASSING poses. In these passing poses the supporting leg is nearly straight below the hip; the other leg has a visibly bent knee and the lifted foot passes close to the supporting ankle, clearly OFF the ground. Legs are close together in those two columns, not spread. Column THREE and FIVE should have opposite legs as the supporting leg. Keep columns TWO and FOUR as opposite extended contact strides, and SIX as recovery. The side-row sequence should visibly alternate spread stride -> close bent-knee pass -> opposite spread stride -> close bent-knee pass -> recovery.
 Keep the top of the head, hair, head size, torso height, hips and ground baseline stationary across these frames. Do not change frontal/back sprites, faces, emblem, palette, or add anything. Keep complete feet inside their cells with generous margins. Do not add motion blur or duplicate legs. Crisp pixel-art edges and true transparent background.
 
+### Preserving the approved walk edits
+
+The registered Felipe and Michael LV3 sheets and material masks contain hand edits made after registration. Keep each sheet and mask together. For a new registration, write to a draft prefix as above and compare the result before replacing either file.
+
+`scripts/build-character-sprites.ps1` rebuilds Felipe LV2 (`felipe-new.png`) from an older source that lacks the can and front-frame fixes. `scripts/register-michael-arm-swing.ps1` and `scripts/align-michael-frames.ps1` write directly to Michael's LV3 files. Run these historical tools in a scratch copy if needed. The regular Vite build uses the registered PNGs directly.

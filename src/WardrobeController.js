@@ -86,7 +86,7 @@ export class WardrobeController {
       button.append(image,label,state);button.addEventListener('click',()=>this.equip(option.id));list.append(button);
     }
     if(list.childElementCount)panel.append(list);
-    if(this.presence.identity.visualPreview==='level3Preview'&&character?.experimentalVisual?.recolorSource){
+    if(this.presence.identity.visualPreview==='level3Preview'&&(this.scene.player?.visual??character?.experimentalVisual)?.recolorSource){
       const colors=document.createElement('div');colors.className='wardrobe-colors';
       const heading=document.createElement('h3');heading.textContent=`${character.name} · Skin test colors`;colors.append(heading);
       const note=document.createElement('p');note.textContent='Local preview only. Colors reset when you leave the game.';colors.append(note);

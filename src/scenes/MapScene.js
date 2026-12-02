@@ -176,11 +176,11 @@ export class MapScene extends Phaser.Scene {
       this.wardrobe=(hasProfileSession(this.presence)||
         (this.presence?.identity?.visualPreview==='level3Preview'&&character?.experimentalVisual?.recolorSource))&&this.wardrobeDefinitions.length
         ?new WardrobeController(this,this.presence,this.wardrobeDefinitions):null;
-      if(character?.experimentalVisual&&this.presence?.identity?.visualPreview==='level3Preview')
-        updateCharacterRecolorTexture(this.textures,character.experimentalVisual,
-          this.presence.identity.previewPalette??defaultCharacterPalette(character.experimentalVisual));
       this.activeCharacterItem=this.presence?.identity?.activeCharacterItem??null;
       applyLocalAppearance(this);
+      if(this.player.visual?.recolorSource&&this.presence?.identity?.visualPreview==='level3Preview')
+        updateCharacterRecolorTexture(this.textures,this.player.visual,
+          this.presence.identity.previewPalette??defaultCharacterPalette(this.player.visual));
       this.potionEffects?.destroy();
       this.potionEffects=this.presence?new PotionUseEffectRenderer(this,this.presence.identity.playerId,this.remotes):null;
       this.presence?.enter(this.presenceRoom??this.mapKey, () => ({
@@ -269,10 +269,10 @@ export class MapScene extends Phaser.Scene {
   }
 
   applyPreviewPalette(palette){
-    const character=characterById(this.presence?.identity?.characterId);
-    if(this.presence?.identity?.visualPreview!=='level3Preview'||!character?.experimentalVisual)return false;
-    const next={...defaultCharacterPalette(character.experimentalVisual),...palette};
-    if(!updateCharacterRecolorTexture(this.textures,character.experimentalVisual,next))return false;
+    const visual=this.player?.visual;
+    if(this.presence?.identity?.visualPreview!=='level3Preview'||!visual?.recolorSource)return false;
+    const next={...defaultCharacterPalette(visual),...palette};
+    if(!updateCharacterRecolorTexture(this.textures,visual,next))return false;
     this.presence.identity.previewPalette=next;
     return true;
   }

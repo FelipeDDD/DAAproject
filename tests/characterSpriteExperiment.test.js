@@ -35,7 +35,7 @@ test('Tier 3 stays locked in normal play until the Lucky Machine item is owned',
     assert.deepEqual(applied,['classic']);
   }
 });
-test('Yassin stubble replaces the Tier 3 skin without adding a fifth card or registering the retired skin',()=>{
+test('the fifth slot is vacant and Yassin keeps his registered Tier 3',()=>{
   for(const includePreviews of [false,true]){
     const options=characterMenuOptions({includePreviews});
     assert.deepEqual(options.map(option=>option.c.id),['michael','jassine','sarina','felipe']);
