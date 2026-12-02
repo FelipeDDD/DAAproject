@@ -17,7 +17,7 @@ function electricPulse(g,x,y,radius,squash,phase,opacity){
   }
 }
 
-function landingShadow(g,point,progress,radius,color){
+export function landingShadow(g,point,progress,radius,color){
   const {x,y}=point;
   g.fillStyle(0x17182a,0.24+0.39*progress).fillEllipse(x,y,radius*2,31)
     .fillStyle(0x17121b,0.14+0.18*progress).fillEllipse(x,y,45,21)

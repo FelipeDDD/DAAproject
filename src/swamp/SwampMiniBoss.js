@@ -49,8 +49,8 @@ export class SwampMiniBoss {
     const entry=this.entry;
     if(!entry?.mob.enemy.hp)return;
     const {escape}=entry.mob;
-    escape.update(dt,this.mobs.scene.player.body.center);
-    entry.mob.boss.dialogue.update(dt);
+    const playerNearby=escape.update(dt,this.mobs.scene.player.body.center);
+    entry.mob.boss.dialogue.update(dt,playerNearby);
     if(escape.state&&!escape.cleaned){
       escape.cleaned=true;
       reactions.clearStatuses(entry.sprite);

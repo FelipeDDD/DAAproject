@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forgotten Ruins · Lich Lord</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #171816; color: #ece9df; font: 15px system-ui, sans-serif; color-scheme: dark }
+    header { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; padding: .65rem 1rem }
+    h1 { font-size: 1.05rem; margin: 0 auto 0 0 }
+    select, button { font: inherit }
+    main { flex: 1; min-height: 0; overflow: hidden }
+    canvas { display: block }
+    footer { padding: .35rem 1rem; font-size: .85rem; color: #c7c6ba }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Forgotten Ruins · Lich Lord</h1>
+    <label>Phase <select id="phase"><option value="lich_lord">1</option><option value="lich_lord_phase2">2</option></select></label>
+    <label>Scale <select id="scale"><option value="1">1×</option><option value="1.5" selected>1.5×</option><option value="2">2×</option></select></label>
+    <label>Animation <select id="clip"><option value="idle_down">Idle</option><option value="walk_right">Walk right</option><option value="special_up">Cast facing away</option><option value="hurt_down">Hit</option><option value="death_down">Death</option></select></label>
+    <button id="replay" type="button">Replay</button>
+  </header>
+  <main id="arena"></main>
+  <footer>Click the floor to place the pair. Lich Lord art by Willosuna.</footer>
+  <script type="module">
+    if (import.meta.env.DEV) import('./preview.js');
+    else document.body.textContent = 'Available only on the development server.';
+  </script>
+</body>
+</html>

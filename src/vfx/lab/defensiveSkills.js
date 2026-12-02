@@ -73,6 +73,7 @@ export function hitWithReflectedShot(actor,shot,end,player){
     shot.volley.returnHits.add(nearest);
   }
   actor.bout.hitEnemy({damage:shot.damage},nearest,contact,player);
+  actor.onShotImpact?.(contact,nearest.enemy.y+1);
   return true;
 }
 

@@ -54,29 +54,32 @@ export class SwampRunController {
   }
 
   createRuinsPortals(){
-    const {arena,portal}=FORGOTTEN_RUINS;
+    const {portal,returnPortal}=FORGOTTEN_RUINS;
     this.ruinsPortals=[
       {...portal,id:'ruins-gate',label:'Forgotten Ruins'},
-      {x:arena.targetX,y:arena.targetY,radius:portal.radius,id:'ruins-return',label:'Return to Swamp trail'},
+      {...returnPortal,id:'ruins-return',label:'Return to Swamp trail'},
     ];
-    this.ruinsMarkers=this.ruinsPortals.map(({x,y})=>this.scene.add.ellipse(x,y,36,16,0x9872e5,0.3)
-      .setStrokeStyle(1,0xdfc4ff,0.85).setDepth(-1).setVisible(this.trailOpen));
+    this.ruinsMarkers=this.ruinsPortals.map(portal=>this.scene.add.ellipse(portal.x,portal.y,36,16,0x9872e5,0.3)
+      .setStrokeStyle(1,0xdfc4ff,0.85).setDepth(-1).setVisible(this.ruinsPortalVisible(portal)));
     this.ruinsPrompt=new WorldPrompt(this.scene,'');
   }
 
   nearRuinsPortal(){
-    if(!this.trailOpen||this.blocking)return;
+    if(!this.trailOpen||this.blocking||this.finale||this.collectionFx||this.nearDrop())return;
     const {body}=this.scene.player;
     const portal=nearbyMapTransition(this.ruinsPortals,body);
-    if(portal&&this.terrain.sees(body.center,portal))return portal;
+    if(portal&&this.ruinsPortalVisible(portal)&&this.terrain.sees(body.center,portal))return portal;
+  }
+
+  ruinsPortalVisible(portal){
+    return this.trailOpen&&(portal.id!=='ruins-return'||this.run.canEnterRuins);
   }
 
   interactWithRuinsPortal(){
     const portal=this.nearRuinsPortal();
     if(!portal)return false;
     if(portal.id==='ruins-return'){
-      const {x,y}=FORGOTTEN_RUINS.checkpoint.position;
-      this.scene.travelTo({targetMap:FORGOTTEN_RUINS.arena.targetMap,targetX:x,targetY:y});
+      this.scene.travelTo(FORGOTTEN_RUINS.swampReturn);
       return true;
     }
     if(!this.choices.showPortal({
@@ -182,7 +185,7 @@ export class SwampRunController {
       this.updateReactions(elapsed);
     }
     this.prompt.setVisible(this.nearDrop());
-    for(const marker of this.ruinsMarkers)marker.setVisible(this.trailOpen);
+    this.ruinsMarkers.forEach((marker,index)=>marker.setVisible(this.ruinsPortalVisible(this.ruinsPortals[index])));
     const portal=this.nearRuinsPortal();
     if(portal)this.ruinsPrompt.setText('[E] '+portal.label).setPosition(portal.x,portal.y-22);
     this.ruinsPrompt.setVisible(Boolean(portal));
@@ -283,6 +286,10 @@ export class SwampRunController {
   }
 
   onHit(victim,amount,point,{actor,critical,status}){
+    if(actor && actor===this.scene.ruinsLich?.actor){
+      this.reactions.hit(this.scene.ruinsLich.sprite,critical,point,amount);
+      return;
+    }
     const sprite=actor?this.mobs.entries.find(entry=>entry.mob===actor)?.sprite:this.scene.player;
     if(sprite)this.reactions.hit(sprite,critical,point,amount);
     if(actor&&!actor.enemy.hp){

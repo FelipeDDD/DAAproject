@@ -15,21 +15,25 @@ export const SWAMP_MINI_BOSS = {
     speed:152,
     southApproach:{x:335,y:584},
     corner:{x:378,y:1126},
-    negotiationRadius:112,
+    negotiationRadius:190,
     pace:{width:32,height:16,speed:22,pauseMs:3200},
   },
 };
 
 export const FORGOTTEN_RUINS = {
   label:'Forgotten Ruins',
-  portal:{x:1016,y:1284,radius:40},
+  portal:{...SWAMP_MINI_BOSS.escape.corner,radius:40},
+  returnPortal:{x:1016,y:1110,radius:40},
   checkpoint:{id:'forgotten-ruins',position:{x:1016,y:1308}},
-  arena:{targetMap:'swamp-v3-large',targetX:1016,targetY:1110},
+  arena:{targetMap:'swamp-v3-large',targetX:1074,targetY:1110},
+  swampReturn:{targetMap:'swamp-v3-large',targetX:378,targetY:1070},
   mainHall:{targetMap:'school',targetSpawn:'arena-return'},
+  mainHallPortal:{spawn:'arena',offsetX:56,radius:36},
 };
 
 export function isForgottenRuinsArrival({targetSpawn,targetX,targetY}={}){
-  return !targetSpawn&&targetX===FORGOTTEN_RUINS.arena.targetX&&targetY===FORGOTTEN_RUINS.arena.targetY;
+  return !targetSpawn&&[FORGOTTEN_RUINS.arena,FORGOTTEN_RUINS.swampReturn].some(destination=>
+    targetX===destination.targetX&&targetY===destination.targetY);
 }
 
 export const SWAMP_RUN = {

@@ -10,6 +10,8 @@ import { preloadSwampSentry } from '../swamp/SwampSentry.js';
 import { localSwampRun } from '../swamp/SwampRun.js';
 import { isForgottenRuinsArrival } from '../swamp/runConfig.js';
 import { preloadSwampSkills } from '../swamp/SwampCombatCasts.js';
+import { preloadLichLord } from '../swamp/lichLordArt.js';
+import { ForgottenRuinsLich } from '../swamp/ForgottenRuinsLich.js';
 import { SWAMP_PLAYER_COMBAT_GEOMETRY,SWAMP_PLAYER_FOOT_RADIUS as FOOT_RADIUS } from '../swamp/mobConfig.js';
 import { bindSwampMovementFocus } from '../swamp/swampCastInput.js';
 import { MINI_ARENA_BARRIERS,SOUTH_TRAIL_BARRIER,swampPassageCollision } from '../swamp/passageBarriers.js';
@@ -74,6 +76,7 @@ export class LargeSwampScene extends SwampScene {
     if(import.meta.env.DEV){
       preloadSwampMobs(this);
       preloadSwampSkills(this);
+      preloadLichLord(this);
       preloadBossFinale(this,import.meta.env.BASE_URL);
       preloadSwampSentry(this,import.meta.env.BASE_URL);
     }
@@ -183,8 +186,11 @@ export class LargeSwampScene extends SwampScene {
       this.swampMobs??=new SwampMobs(this,localSwampRun(this.game));
       this.swampRun??=new SwampRunController(this,arrival);
       this.swampMobs.editor.advanced.append(this.swampOcclusionControl);
+      this.ruinsLich??=new ForgottenRuinsLich(this,this.swampMobs.editor.advanced);
     };
     const stop=()=>{
+      this.ruinsLich?.destroy();
+      this.ruinsLich=null;
       this.swampRun?.destroy();
       this.swampRun=null;
       this.swampMobs?.destroy();
@@ -226,6 +232,8 @@ export class LargeSwampScene extends SwampScene {
       finally{this.player.speed=speed;}
     }
     this.swampRun?.update(delta);
+    if(import.meta.env.DEV)this.ruinsLich?.setAvailable(Boolean(this.swampRun?.trailOpen&&this.swampRun.run.canEnterRuins));
+    this.ruinsLich?.updateCombat();
     this.trailBarrierView.setVisible(!this.swampRun?.trailOpen);
     const closed=this.miniArenaClosed;
     const southVisible=closed&&!this.southExitOpen;

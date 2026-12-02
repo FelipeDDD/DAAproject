@@ -73,9 +73,10 @@ export class SwampBossEscape {
   update(dt,playerFeet){
     if(this.waitingForRoute)this.adjustDamage(0);
     if(this.state==='cornered'){
-      if(distance(this.actor.enemy,playerFeet)<=negotiationRadius)this.actor.boss.dialogue.startNegotiation();
+      const playerNearby=distance(this.actor.enemy,playerFeet)<=negotiationRadius;
+      if(playerNearby)this.actor.boss.dialogue.startNegotiation();
       this.updatePacing(dt);
-      return;
+      return playerNearby;
     }
     if(this.state!=='fleeing')return;
     const {actor}=this,{enemy}=actor;

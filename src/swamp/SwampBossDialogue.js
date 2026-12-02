@@ -23,8 +23,12 @@ const negotiation=[
 ];
 const pleas=[
   'Ich hab 12 Bitcoin! ... Glaube ich zumindest.',
+  'Meine ganze Familie wurde schon geraucht! Und jetzt wollt ihr auch noch mich?',
   "Ich geb dir das Passwort! Ich weiß nur nicht mehr, wo ich's aufgeschrieben hab...",
+  'Können wir nicht einfach Tee trinken? ... Moment, nein! Keinen Pilztee!',
+  'Ich bin doch nur ein kleiner Pilz mit großen Träumen!',
 ];
+const pleaPauseMs=5000;
 
 export class SwampBossDialogue {
   constructor(){
@@ -70,7 +74,7 @@ export class SwampBossDialogue {
     this.enqueue('negotiation',negotiation);
   }
 
-  update(dt){
+  update(dt,playerNearby=false){
     this.remaining-=dt;
     if(this.remaining>0)return;
     if(this.lines){
@@ -86,11 +90,12 @@ export class SwampBossDialogue {
       }
       this.lines=null;
       this.mode='idle';
-      this.remaining=this.negotiated?12000:20000;
+      this.remaining=this.negotiated?pleaPauseMs:20000;
     }else if(!this.escaping){
       this.play('aside',[[combatAside,4600]]);
-    }else if(this.negotiated&&this.plea<pleas.length){
-      this.play('aside',[[pleas[this.plea++],4600]]);
+    }else if(this.negotiated&&playerNearby){
+      this.play('aside',[[pleas[this.plea],4600]]);
+      this.plea=(this.plea+1)%pleas.length;
     }
   }
 }

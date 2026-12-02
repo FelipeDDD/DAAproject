@@ -1,9 +1,17 @@
 # Project context
 
-## Michael HD frame alignment (2026-10-27)
+## Forgotten Ruins and sprite handoff (2026-12-03)
+
+- In Swamp V3, the Mushroom Boss's main negotiation starts within 190 px. Its secondary pleas cycle while Michael remains nearby, with about five seconds of silence between lines. Its Ultimate crystal still drops at the actual death position.
+- `src/swamp/runConfig.js` defines the fixed gate at the boss's patrol corner (378, 1126), the arena return gate and both arrival offsets. The first accepted Swamp gate interaction unlocks the Main Hall shortcut for the local Swamp run. Collect the crystal separately. The portal and combat state are scoped to that local run and are not transferred by Git.
+- The Lich Lord is a DEV-only combat prototype. In the unlocked Forgotten Ruins arena, open the Swamp Editor's **Advanced** controls and click **Start combat test** near the Lich. Test the melee sweep, spectral bolt and ground slam, including wall contact and timing in each direction. Phase 2 is available for animation preview. The final encounter, combat phases and rewards are still pending. Runtime files live in `src/swamp/` and the selected Willosuna demo strips are in `tools/lich-preview/sprites/`.
+- The approved Felipe and Michael LV3 sheets and recolor masks are the registered PNGs under `public/assets/characters/experimental/`. Felipe LV2 uses the can-only lateral fix and retains two front-frame touch-ups in `felipe-new.png`. The fifth DEV slot is available for the next prototype. Follow [the regeneration precautions](tools/sprite-preview/README.md#preserving-the-approved-walk-edits) before running historical scripts. The original source art and pre-edit backups under `assets-drafts/` are local and must be copied separately if needed for art editing.
+- Vite is back on its default local port, 5173. For an explicit alternate port, run `npm run dev -- --port 5186` and use the URL Vite prints.
+
+## Michael HD frame alignment history (2026-10-27)
 
 - Michael Tier 3 now has balanced front/back arm poses plus a final alignment pass. `scripts/align-michael-frames.ps1` translates the complete sprite and its recolor mask together using the head/neck as the stable reference; no pose resampling or redrawing. Idle and enlarged previews are updated too.
-- Every frame offset is recorded in `michael-level3-hd-registration.json` under `postprocess.alignment`. Run alignment after `register-michael-arm-swing.ps1` when rebuilding from local drafts. The stored initial baseline is 143; final sole positions are per-frame (139–143) because the alignment preserves complete original poses.
+- The historical alignment offsets are in `michael-level3-hd-registration.json` under `postprocess.alignment`. The stored initial baseline is 143 and the aligned sole positions are 139–143. This record predates the December hand edits. Use a scratch copy when rerunning the historical alignment and arm-swing scripts.
 - Source art and before-edit backups under ignored `assets-drafts/` stay local; committed PNGs/masks are sufficient to run the game on another machine. Rebuilding the experimental art scripts also requires those local source/backup files.
 
 ## Yassin arm motion (2026-10-27)

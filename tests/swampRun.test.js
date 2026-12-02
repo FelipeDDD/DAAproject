@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CAMERA_ZOOM, cameraZoomForMap } from '../src/game/settings.js';
 import { readFootObstacles, isFootPositionClear } from '../src/maps/footCollision.js';
-import { FORGOTTEN_RUINS, SWAMP_MINI_BOSS, SWAMP_RUN } from '../src/swamp/runConfig.js';
+import { FORGOTTEN_RUINS, SWAMP_MINI_BOSS, SWAMP_RUN, isForgottenRuinsArrival } from '../src/swamp/runConfig.js';
 import { SwampMiniBoss } from '../src/swamp/SwampMiniBoss.js';
 import { SwampBossDialogue } from '../src/swamp/SwampBossDialogue.js';
 import { MINI_ARENA_BARRIERS,SOUTH_TRAIL_BARRIER,swampPassageCollision } from '../src/swamp/passageBarriers.js';
 import { createMobTerrain, createSwampSpawnTerrain, SwampMob } from '../src/swamp/mobMovement.js';
 import { resolveSpawn } from '../src/maps/tiledObjects.js';
+import { nearbyMapTransition } from '../src/maps/transitions.js';
+import { SWAMP_PLAYER_FOOT_RADIUS } from '../src/swamp/mobConfig.js';
 import { SwampRun, prepareCheckpoint } from '../src/swamp/SwampRun.js';
 import { bindSwampCastInput, bindSwampMovementFocus } from '../src/swamp/swampCastInput.js';
 import { CombatBout } from '../src/vfx/lab/CombatBout.js';
@@ -249,16 +251,47 @@ test('Forgotten Ruins checkpoint preserves the earned loadout and clears on rest
   assert.deepEqual(resumed.skills,[null,null,null,null]);
 });
 
-test('the Forgotten Ruins portal stands on the trail and lands inside the existing gated arena',()=>{
+test('Forgotten Ruins landings are walkable and outside the reverse portal trigger',()=>{
   const map=JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj',import.meta.url)));
   const obstacles=readFootObstacles(map),bounds={left:0,top:0,right:1920,bottom:1920};
-  const terrain=createMobTerrain(obstacles,bounds,8);
-  const {arena,portal,checkpoint}=FORGOTTEN_RUINS;
-  const inside=resolveSpawn(map,arena),outside=checkpoint.position;
-  assert.ok(terrain.clear(inside));
-  assert.ok(terrain.canReach(outside,portal));
-  assert.ok(terrain.findRoute({x:337,y:1220},outside)?.length);
-  assert.equal(terrain.sees(portal,inside),false);
+  const terrain=createMobTerrain(obstacles,bounds,SWAMP_PLAYER_FOOT_RADIUS);
+  const {arena,portal,returnPortal,swampReturn,checkpoint,mainHall,mainHallPortal}=FORGOTTEN_RUINS;
+  assert.deepEqual({x:portal.x,y:portal.y},SWAMP_MINI_BOSS.escape.corner);
+  assert.ok(terrain.findRoute({x:337,y:1220},portal)?.length);
+  assert.ok(terrain.findRoute({x:337,y:1220},checkpoint.position)?.length);
+  for(const [destination,reversePortal] of [[arena,returnPortal],[swampReturn,portal]]){
+    const landing=resolveSpawn(map,destination);
+    assert.ok(isForgottenRuinsArrival(destination));
+    assert.ok(terrain.clear(landing));
+    assert.ok(terrain.canReach(landing,reversePortal));
+    assert.equal(nearbyMapTransition([reversePortal],{center:landing}),undefined);
+  }
+  assert.ok(!isForgottenRuinsArrival({targetX:checkpoint.position.x,targetY:checkpoint.position.y}));
+  const school=JSON.parse(readFileSync(new URL('../public/assets/maps/classroom.tmj',import.meta.url)));
+  const point=resolveSpawn(school,{targetSpawn:mainHallPortal.spawn});
+  const hub={...point,x:point.x+mainHallPortal.offsetX,radius:mainHallPortal.radius};
+  assert.ok(isFootPositionClear(readFootObstacles(school),{left:0,top:0,right:1280,bottom:960},10,hub));
+  assert.equal(nearbyMapTransition([hub],{center:resolveSpawn(school,mainHall)}),undefined);
+});
+
+test('the first portal interaction unlocks the hub even with the Ultimate crystal still at the death point',()=>{
+  const run=new SwampRun(),deathPoint={x:346,y:1142};
+  assert.ok(prepareCheckpoint(run,ultimate,{defeat:false}));
+  assert.ok(run.defeat(SWAMP_MINI_BOSS.id,deathPoint));
+  const returned=new SwampRun(SWAMP_RUN,run.snapshot());
+  assert.ok(returned.ruinsUnlocked);
+  assert.equal(returned.canEnterRuins,false);
+  assert.equal(returned.pendingDrop,ultimate);
+  returned.setHealth(38);
+  const equipped=returned.equippedSkills;
+  assert.ok(returned.reachRuinsPortal());
+  assert.equal(returned.reachRuinsPortal(),false);
+  const viaHub=new SwampRun(SWAMP_RUN,returned.snapshot());
+  assert.ok(viaHub.canEnterRuins);
+  assert.equal(viaHub.hp,38);
+  assert.deepEqual(viaHub.equippedSkills,equipped);
+  assert.equal(viaHub.pendingDrop,ultimate);
+  assert.deepEqual(viaHub.bossDrop,deathPoint);
 });
 
 test('the Mushroom Boss spawns once after North Trail and awards the reachable Ultimate checkpoint once',()=>{
@@ -359,8 +392,8 @@ test('Swamp boss flees at 40 HP for direct, fatal and periodic damage and can be
     const advance=(ms,feet)=>{
       for(let elapsed=0;elapsed<ms;elapsed+=50){
         const dt=Math.min(50,ms-elapsed);
-        mob.escape.update(dt,feet);
-        dialogue.update(dt);
+        const playerNearby=mob.escape.update(dt,feet);
+        dialogue.update(dt,playerNearby);
         assert.ok(terrain[kind].clear(mob.enemy));
         assert.ok(mob.enemy.y+mob.footRadius<SOUTH_TRAIL_BARRIER.y);
       }
@@ -369,14 +402,15 @@ test('Swamp boss flees at 40 HP for direct, fatal and periodic damage and can be
     assert.notDeepEqual([mob.enemy.x,mob.enemy.y],[corner.x,corner.y]);
     assert.equal(dialogue.text,'');
     assert.equal(bout.hitEnemy({damage:200},mob,mob.enemy,player),0);
-    const near={x:corner.x,y:corner.y-negotiationRadius/2};
+    assert.equal(negotiationRadius,190);
+    const near={x:mob.enemy.x,y:mob.enemy.y-negotiationRadius};
     advance(50,near);
     assert.match(dialogue.text,/^WARTE! GNADE!/);
     assert.equal(bout.hitEnemy({damage:200},mob,mob.enemy,player),0);
     advance(5200+4600+4000,player); // Moving away cannot restart the negotiation.
     assert.ok(dialogue.negotiated);
     assert.equal(dialogue.shieldsBoss,false);
-    advance(12000,near);
+    advance(5000,{x:corner.x,y:corner.y-negotiationRadius/2});
     assert.match(dialogue.text,/^Ich hab 12 Bitcoin!/);
     assert.equal(dialogue.shieldsBoss,false);
     assert.equal(bout.hitEnemy({damage:200},mob,mob.enemy,player),1);
@@ -430,6 +464,42 @@ test('negotiation waits for the full escape shout when the player is already nea
   assert.match(speech.text,/^WARTE! GNADE!/);
   assert.equal(speech.pending.length,0);
   assert.ok(speech.shieldsBoss);
+});
+
+test('negotiation plays once and nearby pleas cycle with five seconds of silence',()=>{
+  const speech=new SwampBossDialogue();
+  while(speech.mode==='intro')speech.update(50);
+  speech.startEscape();
+  speech.update(4600);
+  speech.startNegotiation();
+  assert.equal(speech.text,'WARTE! GNADE! Können wir nicht wie zivilisierte Leute reden?');
+  speech.update(5200,false);
+  assert.equal(speech.text,'Ich hab eine Wallet voller Bitcoin! Die gehört dir!');
+  speech.update(4600,false);
+  assert.equal(speech.text,'Ich muss sie nur kurz von zu Hause holen...');
+  speech.update(4000,false);
+  assert.equal(speech.negotiated,true);
+
+  speech.update(5000,false);
+  assert.equal(speech.text,'');
+  const expected=[
+    'Ich hab 12 Bitcoin! ... Glaube ich zumindest.',
+    'Meine ganze Familie wurde schon geraucht! Und jetzt wollt ihr auch noch mich?',
+    "Ich geb dir das Passwort! Ich weiß nur nicht mehr, wo ich's aufgeschrieben hab...",
+    'Können wir nicht einfach Tee trinken? ... Moment, nein! Keinen Pilztee!',
+    'Ich bin doch nur ein kleiner Pilz mit großen Träumen!',
+  ];
+  speech.startNegotiation();
+  speech.update(1,true);
+  for(const line of expected){
+    assert.equal(speech.text,line);
+    speech.update(4600,true);
+    speech.update(4999,true);
+    assert.equal(speech.text,'');
+    speech.update(1,true);
+  }
+  assert.equal(speech.text,expected[0]);
+  assert.equal(speech.shieldsBoss,false);
 });
 
 test('Fireball and Burning cannot cut off a queued milestone or repeat a reinforcement announcement',()=>{

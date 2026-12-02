@@ -11,7 +11,7 @@ const meteor='pfx-combat-meteor';
 
 export function preloadSwampSkills(scene){
   const base=import.meta.env.BASE_URL;
-  preloadLabSheets(scene,base,combatSheets.filter(name=>!scene.textures.exists('vfx-lab-sheet-'+name)));
+  preloadLabSheets(scene,base,new Set([...combatSheets,'sweep','quake','spark']));
   const {width,height,frameMs}=combatArt[meteor];
   if(!scene.textures.exists(meteor))scene.load.spritesheet(meteor,base+'tools/vfx-lab/sheets/'+meteor+'.png',{
     frameWidth:width,frameHeight:height,endFrame:frameMs.length-1,

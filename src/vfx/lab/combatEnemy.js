@@ -156,9 +156,13 @@ export class CombatEnemy{
         blocked=this.bout.hurt(shot.damage,hit,shot.status,shot.slow?.ms,shot.slow?.speed)==='blocked';
       }
       if(!shot.special&&!blocked&&this.bout.playerHp)this.createCloud(player);
+      this.onShotImpact?.(hit,player.y+1);
       return false;
     }
-    if(trace?.blocked)return false;
+    if(trace?.blocked){
+      this.onShotImpact?.(end,end.y+15);
+      return false;
+    }
     shot.elapsed+=stepMs;
     Object.assign(shot,end);
     if(shot.elapsed>=shot.lifetime||!trace&&(end.x<RING.left||end.x>RING.right||

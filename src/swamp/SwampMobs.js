@@ -34,6 +34,7 @@ function ambushController(spawn){
 
 export function preloadSwampMobs(scene){
   const sheets=Object.keys(SWAMP_MOB_TERRAIN).map(kind=>['pfx-'+kind,textureKey(kind)]);
+  sheets.push(['pfx-spectral-orb','pfx-spectral-orb']);
   sheets.push(['pfx-frost-nova','pfx-frost-nova'],['pfx-big',textureKey('big')],['pfx-swift',textureKey('swift')],['pfx-spores','pfx-spores']);
   for(const [asset,key] of sheets){
     const {width,height,frameMs}=effectSheets[asset];
