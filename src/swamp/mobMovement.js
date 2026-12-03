@@ -1,4 +1,4 @@
-import { createFootCollision, isFootPositionClear } from '../maps/footCollision.js';
+import { createFootCollision, isFootPositionClear, rectangleFootObstacle } from '../maps/footCollision.js';
 export { createCombatSpace } from '../maps/footCollision.js';
 import { acquireAggro } from '../vfx/lab/combatAggro.js';
 import { CombatEnemy, ENEMIES } from '../vfx/lab/combatEnemy.js';
@@ -7,6 +7,7 @@ import { slimeChaseStep } from '../vfx/lab/slimeEnemy.js';
 import { snakeCrawlPose, snakeCrawlStep } from '../vfx/lab/snakeEnemy.js';
 import { SWAMP_AGGRO, SWAMP_EMERGENCE, SWAMP_ENCOUNTER_TERRAIN, SWAMP_MOB_TERRAIN, SWAMP_PACK_AGGRO, SWAMP_ROAMING, SWAMP_ROUTING } from './mobConfig.js';
 import { createMobRoutes, createSpawnReachability } from './mobRoutes.js';
+import { MINI_ARENA_BARRIERS } from './passageBarriers.js';
 
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const onSegment = (a,b,t) => ({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
@@ -68,6 +69,21 @@ export function createMobTerrain(obstacles,bounds,radius) {
   };
   terrain.findRoute=createMobRoutes(terrain,bounds,SWAMP_ROUTING);
   return terrain;
+}
+
+export function withSouthGate(terrain,obstacles,bounds,radius,isClosed){
+  let closed;
+  const current=()=>isClosed()
+    ?closed??=createMobTerrain([...obstacles,rectangleFootObstacle(MINI_ARENA_BARRIERS[1])],bounds,radius)
+    :terrain;
+  return {
+    ...terrain,
+    move:(...args)=>current().move(...args),
+    clear:point=>current().clear(point),
+    canReach:(from,to)=>current().canReach(from,to),
+    sees:(from,to)=>current().sees(from,to),
+    findRoute:(from,to)=>current().findRoute(from,to),
+  };
 }
 
 export function findNearbyMobSpawn(origin,terrain,mobs,radius) {

@@ -10,6 +10,60 @@ export const LICH_COMBAT = {
   slam: { reach: 76, radius: 80, damage: 18, prepareMs: 300, releaseFrame: 4 },
 };
 const sequence = ['attack', 'special', 'slam'];
+export const SKULL_FORMATION = { count:5, spacing:70, speed:190, interval:1000, warning:650, radius:5, damage:10 };
+export const skullLaneY=(f,i)=>LICH_HOME.y-25+(i-(f.count-1)/2)*f.spacing;
+
+// Probe outwards from the floor between each side wall and its first pillar.
+// The approach from beyond the camera is visual until the skull enters the room.
+class LichCombatant extends CombatEnemy {
+  queueSkulls(settings, view) {
+    if(this.finished || this.formation || this.shots.some(s=>s.kind==='skull'))return false;
+    this.formation={...settings,view,age:0,waves:0};
+    return true;
+  }
+
+  advanceFormation(dt) {
+    const f=this.formation;
+    if(!f)return false;
+    f.age+=dt;
+    if(f.waves<2 && f.age>=f.warning+f.waves*f.interval){
+      const dir=f.waves===0?1:-1;
+      const start=dir===1?Math.min(610,f.view.left-24):Math.max(1450,f.view.right+24);
+      for(let i=0;i<f.count;i++){
+        const y=skullLaneY(f,i);
+        const inside={x:dir===1?765:1300,y};
+        const edge=this.bout.space.trace(inside,{x:start,y},f.radius).point.x;
+        const entryX=edge+dir;
+        this.shots.push({kind:'skull',special:true,x:start,y,entryX,angle:dir===1?0:Math.PI,
+          speed:f.speed,radius:f.radius,damage:f.damage,elapsed:0,lifetime:(Math.abs(start-(dir===1?1450:610))+24)*1000/f.speed});
+      }
+      f.waves++;
+    }
+    if(f.waves===2 && !this.shots.some(s=>s.kind==='skull'))this.formation=null;
+    return true;
+  }
+
+  updateShot(shot,dt,player) {
+    if(shot.entryX!==undefined){
+      const approach=Math.abs(shot.entryX-shot.x)*1000/shot.speed;
+      if(dt<approach){
+        shot.x+=Math.cos(shot.angle)*shot.speed*dt/1000;
+        shot.elapsed+=dt;
+        return true;
+      }
+      shot.x=shot.entryX;
+      delete shot.entryX;
+      shot.elapsed+=approach;
+      dt-=approach;
+    }
+    return super.updateShot(shot,dt,player);
+  }
+
+  stop(){
+    super.stop();
+    this.formation=null;
+  }
+}
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const vectors = { down:[0,1], up:[0,-1], left:[-1,0], right:[1,0] };
 // Centre of the baked violet orb on release, in the untrimmed 64px frame.
@@ -39,6 +93,10 @@ function updateLich(actor, player, dt) {
     }
     return;
   }
+  if(actor.advanceFormation(dt)){
+    actor.phase='idle';
+    return;
+  }
   if (actor.cooldown) return;
   const distance=dist(enemy,player);
   actor.direction=facing(player.x-enemy.x,player.y-enemy.y);
@@ -59,7 +117,7 @@ function updateLich(actor, player, dt) {
 }
 
 export function createLichCombat(bout,terrain) {
-  const actor = new CombatEnemy(bout,'lich',-1,LICH_HOME,{
+  const actor = new LichCombatant(bout,'lich',-1,LICH_HOME,{
     maxHp:LICH_COMBAT.hp, size:1, poseMs:0, deathMs:LICH_DEATH_MS, accent:0xcfaaff, update:updateLich,
     box:e=>({x:e.x-18,y:e.y-62,width:36,height:59}),
   });

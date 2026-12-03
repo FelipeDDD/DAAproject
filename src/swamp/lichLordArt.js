@@ -1,3 +1,5 @@
+import pixelSheets from '../../tools/vfx-lab/sheets/pixelfx.json' with {type:'json'};
+
 // Willosuna's demo v2-r2 manifest. All strips use 64px cells and feet at (32, 56).
 const clips = {
   idle_down:  { frames: 6, fps: 6, loop: true },
@@ -23,7 +25,11 @@ for (const [name, clip] of Object.entries(lichClips)) {
 export const LICH_LORD_SCALE = 1.5;
 export const LICH_DEATH_MS = 1000 * clips.death_down.frames / clips.death_down.fps;
 
+export const skullSheet=pixelSheets['pfx-skull'];
 export function preloadLichLord(scene) {
+  if(!scene.textures.exists('lich-flying-skull'))
+    scene.load.spritesheet('lich-flying-skull',import.meta.env.BASE_URL+'tools/vfx-lab/sheets/pfx-skull.png',
+      {frameWidth:skullSheet.width,frameHeight:skullSheet.height});
   for (const key of Object.keys(animations)) {
     if (scene.textures.exists(key)) continue;
     scene.load.spritesheet(key, `${import.meta.env.BASE_URL}tools/lich-preview/sprites/${key}.png`,

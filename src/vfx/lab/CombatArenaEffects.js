@@ -106,9 +106,9 @@ export class CombatArenaEffects{
     this.charge?.destroy();
   }
 
-  draw(bout,deathArea,player){
+  draw(bout,deathArea,player,shots=bout.shots){
     if(this.spores)drawSlimeDeathSpores(this.spores,deathArea);
-    const {enemy,attack,phase,elapsed,shots,land,spec}=bout;
+    const {enemy,attack,phase,elapsed,land,spec}=bout;
     const floor=this.floor.clear();
     this.charge?.clear();
     for(const missile of this.missiles)missile.clear();

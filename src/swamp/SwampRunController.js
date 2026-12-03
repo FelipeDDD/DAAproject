@@ -9,6 +9,9 @@ import { localSwampRun, prepareCheckpoint, saveSwampRun } from './SwampRun.js';
 import { SwampChoices, SwampSkillHud } from './SwampSkillHud.js';
 import { SwampCombatCasts } from './SwampCombatCasts.js';
 import { createMobTerrain } from './mobMovement.js';
+import { createSpawnReachability } from './mobRoutes.js';
+import { rectangleFootObstacle } from '../maps/footCollision.js';
+import { SOUTH_TRAIL_BARRIER } from './passageBarriers.js';
 import { SWAMP_RESPAWN_DELAY_MS } from './mobConfig.js';
 import { TargetReactions } from '../vfx/lab/targetReactions.js';
 import Phaser from 'phaser';
@@ -38,7 +41,7 @@ export class SwampRunController {
     this.createControls();
   }
 
-  get blocking(){return this.choices.active||!this.bout.playerHp||this.miniBoss.introducing;}
+  get blocking(){return this.choices.active||!this.bout.playerHp||this.miniBoss.introducing||Boolean(this.scene.ruinsLich?.intro.active);}
   get trailOpen(){
     return this.run.ruinsUnlocked&&(!this.finale?.coverTrail||this.finale.elapsed>=TRAIL_CLEAR_MS);
   }
@@ -48,7 +51,7 @@ export class SwampRunController {
     const checkpoint=this.run.activeCheckpoint;
     if(this.run.hp===0)this.respawn();
     else if(!(this.run.canEnterRuins&&isForgottenRuinsArrival(arrival))&&checkpoint!==this.run.config.checkpoints[0])
-      this.placeAt(checkpoint);
+      this.placeAt(this.checkpointPosition(checkpoint));
     this.refresh();
     this.openPendingChoice();
   }
@@ -141,6 +144,7 @@ export class SwampRunController {
   }
 
   update(dt){
+    if(this.scene.ruinsLich?.intro.active)return;
     const elapsed=Math.min(dt,50);
     if(this.collectionFx){
       this.collectionMs+=elapsed;
@@ -252,11 +256,29 @@ export class SwampRunController {
     this.prompt.setPosition(x,y-21);
   }
 
-  placeAt(step){
+  checkpointPosition(step,preferred){
     const {scene}=this;
-    const entrance=this.run.config.checkpoints[0].spawn;
-    const location=step.position??step.drop;
-    const point=location&&this.terrain.clear(location)?location:resolveSpawn(scene.source,{targetSpawn:step.spawn??entrance});
+    const entrance=resolveSpawn(scene.source,{targetSpawn:this.run.config.checkpoints[0].spawn});
+    const bounds=scene.physics.world.bounds;
+    const radius=scene.playerFootRadius;
+    const {player}=scene,{body}=player;
+    // Arcade reset() initially uses the sprite's top-left. Sync the real
+    // foot offset before checking a destination, including just after a teleport.
+    body.updateFromGameObject();
+    const offsetX=body.center.x-player.x,offsetY=body.center.y-player.y;
+    const toFeet=point=>({x:point.x+offsetX,y:point.y+offsetY});
+    if(!this.run.ruinsUnlocked&&!this.reachableBeforeBoss){
+      const obstacles=[...scene.collisionLayer,rectangleFootObstacle(SOUTH_TRAIL_BARRIER)];
+      const terrain=createMobTerrain(obstacles,bounds,radius);
+      this.reachableBeforeBoss=createSpawnReachability(terrain,bounds,toFeet(entrance));
+    }
+    const reachable=this.run.ruinsUnlocked?this.mobs.terrain.marker.reachable:this.reachableBeforeBoss;
+    const checkpoint=step.respawnPosition??step.position??step.drop;
+    return [preferred,checkpoint].find(point=>point&&reachable(toFeet(point)))??entrance;
+  }
+
+  placeAt(point){
+    const {scene}=this;
     scene.player.setVelocity(0,0);
     scene.player.body.reset(point.x,point.y);
     scene.player.body.updateFromGameObject();
@@ -277,6 +299,9 @@ export class SwampRunController {
     if(this.run.hp)return;
     this.sentry.reset();
     this.deathMs=SWAMP_RESPAWN_DELAY_MS;
+    this.deathRespawn=this.devBossAttempt&&this.miniBoss.entry?.mob===this.devBossAttempt
+      ?SWAMP_MINI_BOSS.practiceRespawn:null;
+    this.devBossAttempt=null;
     this.scene.player.setVelocity(0,0).setAlpha(0.35);
     this.scene.input.keyboard.resetKeys();
     this.miniBoss.clearSummons(this.reactions);
@@ -324,7 +349,8 @@ export class SwampRunController {
   respawn({testing=false}={}){
     this.sentry.reset();
     this.clearFinaleEffects();
-    this.placeAt(this.run.respawn());
+    this.placeAt(this.checkpointPosition(this.run.respawn(),testing?null:this.deathRespawn));
+    this.deathRespawn=null;
     this.scene.player.setAlpha(1);
     this.hud.resetRechargeFeedback();
     this.casts.reset();
@@ -334,6 +360,7 @@ export class SwampRunController {
   }
 
   restart(){
+    this.devBossAttempt=this.deathRespawn=null;
     this.run.restart();
     this.respawn();
     this.openPendingChoice();
@@ -382,7 +409,7 @@ export class SwampRunController {
         status.textContent='Checkpoint unavailable. Restart to test an earlier step.';
         return;
       }
-      this.placeAt(step);
+      this.placeAt(step.drop);
       this.refresh();
       status.textContent='Reward ready. Press E to collect.';
     }),button('Simulate death',()=>this.setHealth(0)),button('Restore HP',()=>{
@@ -394,13 +421,16 @@ export class SwampRunController {
         status.textContent='Finish the current activity before testing the mini-boss.';
         return;
       }
-      this.placeAt(miniBossStep);
+      this.placeAt(miniBossStep.drop);
       this.refresh();
-      this.miniBoss.start({force:true,practice:this.run.defeated.has(SWAMP_MINI_BOSS.id)});
+      if(this.miniBoss.start({force:true,practice:this.run.defeated.has(SWAMP_MINI_BOSS.id)}))
+        this.devBossAttempt=this.miniBoss.entry.mob;
       status.textContent=this.miniBoss.entry?'Mini-boss ready.':'Mini-boss unavailable.';
     }),button('Reset mini-boss',()=>{
-      status.textContent=!this.blocking&&this.miniBoss.reset(this.reactions)
-        ?'Mini-boss reset.':'Start the mini-boss encounter first.';
+      if(!this.blocking&&this.miniBoss.reset(this.reactions)){
+        this.devBossAttempt=this.miniBoss.entry.mob;
+        status.textContent='Mini-boss reset.';
+      }else status.textContent='Start the mini-boss encounter first.';
     }),button('Damage mini-boss for test (200 HP)',()=>{
       const mob=this.miniBoss.entry?.mob;
       if(!mob?.enemy.hp||this.blocking){status.textContent='Start the mini-boss encounter first.';return;}

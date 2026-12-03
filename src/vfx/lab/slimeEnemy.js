@@ -88,6 +88,7 @@ function releaseSpecial(actor,player,mode){
   const settings={kind:projectileKinds[actor.kind],...motion,radius:POISON_RADIUS,
     damage:spec.special.damage,special:true};
   if(mode==='spread'){
+    settings.speed*=spec.spreadSpeedFactor??1;
     const volley={hit:false};
     for(const offset of [-angle,0,angle])actor.launchShot(from,aim,{...settings,volley},offset);
   }else actor.launchShot(from,aim,settings);
@@ -110,7 +111,7 @@ export function updateSlime(bout,player,_movementDt,dt){
     }
     case 'chase':
     case 'jump':{
-      const jump=bout.phase==='jump',duration=jump?spec.jumpMs:spec.chaseMs/spec.speed;
+      const jump=bout.phase==='jump',duration=jump?spec.jumpMs:spec.chaseMs/(spec.speed*(spec.chaseSpeedFactor??1));
       const t=clamp(elapsed/duration,0,1);
       const {from,to}=bout.hop;
       bout.moveGround({x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t});

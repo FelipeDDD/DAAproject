@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import { CombatBout } from '../src/vfx/lab/CombatBout.js';
 import { createCombatSpace, createMobTerrain } from '../src/swamp/mobMovement.js';
 import { readFootObstacles } from '../src/maps/footCollision.js';
-import { createLichCombat, LICH_HOME, LICH_COMBAT, lichFrame } from '../src/swamp/lichCombat.js';
+import { createLichCombat, LICH_HOME, LICH_COMBAT, SKULL_FORMATION, lichFrame } from '../src/swamp/lichCombat.js';
 import { SWAMP_PLAYER_COMBAT_GEOMETRY } from '../src/swamp/mobConfig.js';
 
 function encounter(obstacles=[]) {
@@ -16,6 +17,33 @@ function encounter(obstacles=[]) {
   const player={x:LICH_HOME.x+38,y:LICH_HOME.y,combatGeometry:SWAMP_PLAYER_COMBAT_GEOMETRY};
   return {actor,bout,player};
 }
+
+test('skull formations cross from opposite sides, leave dodge lanes and stop at ruins pillars',()=>{
+  const map=JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj',import.meta.url)));
+  for(const [x,y,damage] of [[1040,965,20],[1040,999,0],[1040,895,0],[900,965,20]]){
+    const {actor,bout,player}=encounter(readFootObstacles(map));
+    Object.assign(player,{x,y});
+    const hp=bout.playerHp;
+    const shots=new Set();
+    const view={left:700,right:1380};
+    assert.ok(actor.queueSkulls(SKULL_FORMATION,view));
+    assert.equal(actor.queueSkulls(SKULL_FORMATION,view),false);
+    for(let ms=0;actor.formation&&ms<10000;ms+=10){
+      bout.update(10,player);
+      for(const shot of actor.shots){
+        if(!shots.has(shot)){
+          assert.ok(Math.cos(shot.angle)>0?shot.x<view.left:shot.x>view.right);
+          assert.equal(ms+10,Math.cos(shot.angle)>0?650:1650);
+          shots.add(shot);
+        }
+      }
+    }
+    assert.equal(shots.size,10);
+    assert.equal(actor.formation,null);
+    assert.equal(actor.shots.length,0);
+    assert.equal(hp-bout.playerHp,damage,`player at ${x},${y}`);
+  }
+});
 
 for (const dodge of [false,true]) test('Lich attack release and actual damage, sidestep='+dodge,()=>{
   const {actor,bout,player}=encounter();

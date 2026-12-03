@@ -8,13 +8,9 @@ export function bindSwampMovementFocus(scene,signal){
   const {ownerDocument}=canvas;
   const game=canvas.closest('#game');
   const active=()=>scene.sys.isActive();
-  // Phaser clears JustDown on keyup, even when both events land before update.
+  // Latch the browser press directly: a missed keyup can leave Phaser's E key
+  // held, and a fast keyup can clear JustDown before the scene reads it.
   let interactionPress=false;
-  const captureInteraction=(_key,event)=>{
-    if(!event.repeat&&!ownerDocument.hidden)interactionPress=event;
-  };
-  scene.interactKey.on('down',captureInteraction);
-  signal.addEventListener('abort',()=>scene.interactKey.off('down',captureInteraction),{once:true});
   const consumeInteractionPress=()=>{
     const press=interactionPress;
     interactionPress=false;
@@ -44,7 +40,10 @@ export function bindSwampMovementFocus(scene,signal){
     if(inEditor(event.target))clearMovement();
   },{signal});
   ownerDocument.addEventListener('keydown',event=>{
-    if(!active()||!isMovement(event))return;
+    if(!active())return;
+    if(!ownerDocument.hidden&&scene.input.keyboard.isActive()&&event.key?.toLowerCase()==='e'&&slotShortcut(event)===2)
+      interactionPress=event;
+    if(!isMovement(event))return;
     // Phaser accepts an auto-repeat as a new press after resetKeys().
     // Keep the native control behavior and stop only the trip to Phaser.
     if(event.repeat||ownerDocument.hidden||inEditor(event.target))event.stopPropagation();

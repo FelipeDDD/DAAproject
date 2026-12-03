@@ -18,7 +18,7 @@ import { ReturnTrap, returnTrapAxis } from './ReturnTrap.js';
 import { saveSwampRun } from './SwampRun.js';
 import { AMBUSH_DEFAULT_COOLDOWN_SECONDS, SWAMP_AMBUSH, SWAMP_EMERGENCE, SWAMP_ENCOUNTER_TERRAIN, SWAMP_MOB_TERRAIN, swampEncounterSpawns, swampEditorSpawns } from './mobConfig.js';
 import { SWAMP_MINI_BOSS } from './runConfig.js';
-import { alertSwampPack, createCombatSpace, createSwampSpawnTerrain, findNearbyMobSpawn, SwampAmbush, SwampMob } from './mobMovement.js';
+import { alertSwampPack, createCombatSpace, createSwampSpawnTerrain, findNearbyMobSpawn, SwampAmbush, SwampMob, withSouthGate } from './mobMovement.js';
 
 const textureKey = kind => kind==='mushroom'?'mushroom-idle':'swamp-mob-'+kind;
 const artFor = kind => kind==='mushroom'?MUSHROOM_SHEETS['mushroom-idle']:atlas['pfx-'+kind];
@@ -58,6 +58,7 @@ export class SwampMobs {
     const variant=Object.hasOwn(SWAMP_AMBUSH.variants,run?.ambushVariant)
       ?run.ambushVariant:SWAMP_AMBUSH.defaultVariant;
     this.terrain=createSwampSpawnTerrain(scene.collisionLayer,scene.physics.world.bounds,scene.playerFootRadius,resolveSpawn(scene.source));
+    this.navigationTerrain=new Map();
     const space=createCombatSpace(scene.collisionLayer,scene.physics.world.bounds);
     const mushroomArena={
       bounds:SWAMP_MINI_BOSS.arena,
@@ -120,6 +121,12 @@ export class SwampMobs {
     const mob=new SwampMob(this.bout,spawn,terrain,this.nextActorId++,{
       test,onAggro:(source,player)=>alertSwampPack(source,player,this.bout.enemies),
     });
+    if(!this.navigationTerrain.has(mob.kind)){
+      const {scene}=this;
+      this.navigationTerrain.set(mob.kind,withSouthGate(terrain,scene.collisionLayer,scene.physics.world.bounds,
+        mob.footRadius,()=>scene.southArenaBlocked));
+    }
+    mob.navigation.terrain=this.navigationTerrain.get(mob.kind);
     if(spawn.kind==='mushroom')initMushroomBoss(mob,1);
     const sprite=this.scene.add.sprite(mob.enemy.x,mob.enemy.y,key,0);
     const art=artFor(mob.kind);

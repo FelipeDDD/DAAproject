@@ -34,6 +34,8 @@ export class SwampBossEscape {
     this.actor=actor;
   }
 
+  get southOpen(){return this.traveled>0;}
+
   adjustDamage(damage){
     if(this.state==='fleeing')return 0;
     if(this.state==='cornered')return damage;
@@ -52,7 +54,6 @@ export class SwampBossEscape {
 
     this.waitingForRoute=false;
     this.route=[...approach,...trail];
-    this.southIndex=approach.length-1;
     this.index=0;
     this.traveled=0;
     this.length=this.route.reduce((length,point,index)=>
@@ -90,7 +91,6 @@ export class SwampBossEscape {
       this.traveled+=movement;
       budget-=movement;
       if(movement<remaining)break;
-      if(this.index===this.southIndex)this.southOpen=true;
       this.index++;
     }
     enemy.poseMs+=dt*2;

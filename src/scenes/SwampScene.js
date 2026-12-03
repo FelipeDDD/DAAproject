@@ -223,6 +223,10 @@ export class LargeSwampScene extends SwampScene {
     return this.swampRun?.miniBoss.southExitOpen??false;
   }
 
+  get southArenaBlocked(){
+    return this.miniArenaClosed&&!this.southExitOpen;
+  }
+
   update(time,delta){
     const interactionPress=this.consumeInteractionPress();
     if(!this.swampRun?.blocking){
@@ -236,7 +240,7 @@ export class LargeSwampScene extends SwampScene {
     this.ruinsLich?.updateCombat();
     this.trailBarrierView.setVisible(!this.swampRun?.trailOpen);
     const closed=this.miniArenaClosed;
-    const southVisible=closed&&!this.southExitOpen;
+    const southVisible=this.southArenaBlocked;
     this.arenaBarrierViews[0].setVisible(closed);
     this.arenaBarrierViews[1].setVisible(southVisible);
     if(this.southBarrierVisible!==southVisible){
@@ -273,7 +277,7 @@ export class LargeSwampScene extends SwampScene {
       trailOutline.setVisible(visible&&!this.swampRun?.trailOpen);
       if(outlines.visible!==visible){outlines.setVisible(visible);feet.setVisible(visible);}
       arenaBarriers[0].setVisible(visible&&this.miniArenaClosed);
-      arenaBarriers[1].setVisible(visible&&this.miniArenaClosed&&!this.southExitOpen);
+      arenaBarriers[1].setVisible(visible&&this.southArenaBlocked);
       if(!visible)return;
       const {x,y} = this.player.body.center;
       feet.clear().lineStyle(2,0xff84c6).strokeCircle(x,y,FOOT_RADIUS);

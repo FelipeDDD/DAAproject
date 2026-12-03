@@ -1,8 +1,8 @@
 import { CombatArenaEffects, landingShadow } from '../vfx/lab/CombatArenaEffects.js';
 import { labSheets } from '../vfx/lab/sheetCatalog.js';
 import sheets from '../../tools/vfx-lab/sheets/combat-pixelfx.json' with {type:'json'};
-import { lichClips } from './lichLordArt.js';
-import { LICH_COMBAT } from './lichCombat.js';
+import { lichClips, skullSheet } from './lichLordArt.js';
+import { LICH_COMBAT, skullLaneY } from './lichCombat.js';
 
 // Offsets in world pixels from the feet, following the original 1.5x staff poses.
 const swing = {
@@ -24,6 +24,7 @@ export class LichAttackEffects extends CombatArenaEffects {
     this.spark.anims.create({key:'contact',frames:scene.anims.generateFrameNumbers('vfx-lab-sheet-spark',{start:0,end:7}),frameRate:40});
     this.spark.on('animationcomplete',()=>this.spark.setVisible(false));
     this.wisps=scene.add.graphics();
+    this.skulls=new Map();
   }
 
   impact(point, depth) {
@@ -32,12 +33,40 @@ export class LichAttackEffects extends CombatArenaEffects {
   }
 
   draw(actor,deathArea,player) {
-    super.draw(actor,deathArea,player);
+    const bolts=actor.shots.filter(shot=>shot.kind==='bolt');
+    super.draw(actor,deathArea,player,bolts);
+    const scene=this.floor.scene;
+    for(const [shot,sprite] of this.skulls){
+      if(!actor.finished&&actor.shots.includes(shot))continue;
+      sprite.destroy();
+      this.skulls.delete(shot);
+    }
+    for(const shot of actor.shots){
+      if(actor.finished||shot.kind!=='skull')continue;
+      let sprite=this.skulls.get(shot);
+      if(!sprite){
+        // The bone face bobs around row 64; the plume extends past the hit circle.
+        sprite=scene.add.image(0,0,'lich-flying-skull').setOrigin(.5,64/skullSheet.height).setScale(.48);
+        this.skulls.set(shot,sprite);
+      }
+      sprite.setPosition(shot.x,shot.y).setDepth(shot.y+15).setFlipX(Math.cos(shot.angle)<0)
+        .setFrame(Math.floor(shot.elapsed/skullSheet.frameMs[0])%skullSheet.frameMs.length);
+    }
+    const f=actor.formation;
+    if(!actor.attack&&!actor.finished&&f&&f.waves<2&&f.age>=f.waves*f.interval){
+      const view=scene.cameras.main.worldView,dir=f.waves===0?1:-1;
+      const x=dir===1?Math.max(765,view.left+12):Math.min(1300,view.right-12);
+      this.floor.lineStyle(2,0xa9f1d7,.75);
+      for(let i=0;i<f.count;i++){
+        const y=skullLaneY(f,i);
+        this.floor.lineBetween(x,y-4,x+dir*6,y).lineBetween(x+dir*6,y,x,y+4);
+      }
+    }
     const {attack,land,enemy,elapsed,direction}=actor;
     this.blade.setVisible(false);
     this.dust.setVisible(false);
     const g=this.wisps.clear();
-    const shot=actor.shots[0];
+    const shot=bolts[0];
     if(shot){
       // Only draw behind the distance actually flown (also resets on reflection).
       const length=Math.min(19,shot.speed*shot.elapsed/1000);
@@ -91,6 +120,8 @@ export class LichAttackEffects extends CombatArenaEffects {
   }
 
   destroy() {
+    for(const sprite of this.skulls.values())sprite.destroy();
+    this.skulls.clear();
     super.destroy();
     for(const object of [this.blade,this.dust,this.spark,this.wisps])object.destroy();
   }

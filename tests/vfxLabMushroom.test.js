@@ -5,8 +5,9 @@ import { CombatBout,POISON } from '../src/vfx/lab/CombatBout.js';
 import { AREAS } from '../src/vfx/lab/combatAreas.js';
 import { RING,boxCenter,playerBox } from '../src/vfx/lab/combatGeometry.js';
 import { MUSHROOM_SHEETS,mushroomPose } from '../src/vfx/lab/mushroomArt.js';
-import { MUSHROOM_BOSS,PHASE_HEAL_IMPACT_MS,PHASE_HEAL_TOTAL_MS,bloomTargets,nextMark,tickSummonWave } from '../src/vfx/lab/mushroomBoss.js';
-import { CombatEnemy } from '../src/vfx/lab/combatEnemy.js';
+import { MUSHROOM_BOSS,SUMMONS,PHASE_HEAL_IMPACT_MS,PHASE_HEAL_TOTAL_MS,bloomTargets,nextMark,tickSummonWave } from '../src/vfx/lab/mushroomBoss.js';
+import { CombatEnemy,ENEMIES } from '../src/vfx/lab/combatEnemy.js';
+import { SLIME_SPECIAL } from '../src/vfx/lab/slimeVariants.js';
 import { SKILLS } from '../src/vfx/lab/combatSkills.js';
 
 const player={x:389,y:304,displayHeight:64};
@@ -22,6 +23,49 @@ function fight(composition='mushroom'){
 function advance(bout,ms,target=player){
   for(let t=0;t<ms;t+=10)bout.update(Math.min(ms-t,10),target);
 }
+
+test('the purple summon uses the original glob speed and a slower, dodgeable spread',()=>{
+  for(const sidestep of [false,true]){
+    const bout=fight('big');
+    const [normal]=bout.enemies;
+    const target={...player,x:395,y:304};
+    const aim=boxCenter(playerBox(target));
+    for(const spread of [false,true]){
+      const big=new CombatEnemy(bout,'big',1,{x:295,y:280},{...normal.spec,...SUMMONS.final});
+      bout.ai.antiKiting=true;
+      big.windup(spread?'spread':'glob',aim,0);
+      if(spread)big.attack.windup=SLIME_SPECIAL.windupMs;
+      big.update(spread?SLIME_SPECIAL.windupMs:big.spec.shotWindup,target);
+      assert.equal(big.shots.length,spread?3:1);
+      const shot=big.shots[spread?1:0];
+      assert.equal(shot.speed,spread?221:147);
+      assert.equal(shot.damage,spread?big.spec.special.damage:ENEMIES.big.shot.damage);
+      assert.equal(shot.lifetime,spread?SLIME_SPECIAL.spread.lifetime:ENEMIES.big.shot.lifetime);
+      assert.equal(shot.kind,'glob');
+      const hp=bout.playerHp;
+      for(let ms=0;ms<shot.lifetime;ms+=10){
+        if(!big.updateShot(shot,10,{...target,y:target.y+(sidestep?ms*.128:0)}))break;
+      }
+      assert.equal(hp-bout.playerHp,sidestep?0:shot.damage);
+    }
+  }
+});
+
+test('the purple summon travels 10% faster on approach and keeps the attack jump timing',()=>{
+  const bout=fight('big'),[normal]=bout.enemies;
+  const spawn={x:300,y:304};
+  const big=new CombatEnemy(bout,'big',1,spawn,{...normal.spec,...SUMMONS.final});
+  for(const phase of ['chase','jump']){
+    for(const actor of [normal,big]){
+      actor.phase=phase;
+      actor.elapsed=0;
+      Object.assign(actor.enemy,spawn);
+      actor.hop={from:spawn,to:{x:332,y:304}};
+      actor.update(200,player);
+    }
+    assert.ok(Math.abs((big.enemy.x-spawn.x)/(normal.enemy.x-spawn.x)-(phase==='chase'?1.1:1))<1e-8);
+  }
+});
 
 test('a world arena projects casts onto valid ground and summons with unrelated mobs alive',()=>{
   const bounds={left:1000,top:1000,right:1500,bottom:1500};

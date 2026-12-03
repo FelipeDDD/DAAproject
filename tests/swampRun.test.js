@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CAMERA_ZOOM, cameraZoomForMap } from '../src/game/settings.js';
-import { readFootObstacles, isFootPositionClear } from '../src/maps/footCollision.js';
+import { readFootObstacles, isFootPositionClear, rectangleFootObstacle } from '../src/maps/footCollision.js';
 import { FORGOTTEN_RUINS, SWAMP_MINI_BOSS, SWAMP_RUN, isForgottenRuinsArrival } from '../src/swamp/runConfig.js';
 import { SwampMiniBoss } from '../src/swamp/SwampMiniBoss.js';
 import { SwampBossDialogue } from '../src/swamp/SwampBossDialogue.js';
 import { MINI_ARENA_BARRIERS,SOUTH_TRAIL_BARRIER,swampPassageCollision } from '../src/swamp/passageBarriers.js';
-import { createMobTerrain, createSwampSpawnTerrain, SwampMob } from '../src/swamp/mobMovement.js';
+import { createMobTerrain, createSwampSpawnTerrain, SwampMob, withSouthGate } from '../src/swamp/mobMovement.js';
 import { resolveSpawn } from '../src/maps/tiledObjects.js';
 import { nearbyMapTransition } from '../src/maps/transitions.js';
 import { SWAMP_PLAYER_FOOT_RADIUS } from '../src/swamp/mobConfig.js';
@@ -73,6 +72,35 @@ test('every reward location has room for player feet in the real map',()=>{
   for(const {drop} of SWAMP_RUN.checkpoints.filter(step=>step.drop)){
     assert.ok(isFootPositionClear(obstacles,{left:0,top:0,right:1920,bottom:1920},8,drop));
   }
+});
+
+test('old saves keep their checkpoints and the respawn anchors connect to their paths',()=>{
+  const map=JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj',import.meta.url)));
+  const bounds={left:0,top:0,right:1920,bottom:1920};
+  const obstacles=readFootObstacles(map),start=resolveSpawn(map,{targetSpawn:'default'});
+  const feet=({x,y})=>({x,y:y-6.9});
+  const before=createSwampSpawnTerrain([...obstacles,rectangleFootObstacle(SOUTH_TRAIL_BARRIER)],
+    bounds,SWAMP_PLAYER_FOOT_RADIUS,feet(start)).marker;
+  const run=new SwampRun();
+  assert.ok(prepareCheckpoint(run,ultimate,{defeat:false}));
+  run.setHealth(0);
+  const old=new SwampRun(SWAMP_RUN,run.snapshot());
+  assert.equal(old.respawn(),north);
+  assert.ok(before.reachable(feet(north.respawnPosition)));
+  const approach=feet(SWAMP_MINI_BOSS.practiceRespawn);
+  assert.ok(before.reachable(approach));
+  assert.ok(before.canReach(approach,{x:680,y:201}));
+  assert.ok(swampPassageCollision(obstacles,bounds,SWAMP_PLAYER_FOOT_RADIUS).canCloseArena(approach));
+  collect(old,ultimate);
+  assert.ok(old.choose('ultimate','meteor'));
+  assert.ok(old.reachRuinsPortal());
+  const finished=new SwampRun(SWAMP_RUN,old.snapshot());
+  assert.equal(finished.respawn(),FORGOTTEN_RUINS.checkpoint);
+  assert.deepEqual(finished.skills,old.skills);
+  const after=createSwampSpawnTerrain(obstacles,bounds,SWAMP_PLAYER_FOOT_RADIUS,feet(start)).marker;
+  const portal=feet(FORGOTTEN_RUINS.checkpoint.position);
+  assert.ok(after.reachable(portal));
+  assert.ok(after.canReach(portal,FORGOTTEN_RUINS.portal));
 });
 
 test('both arena passages admit the player before combat and stop swept feet during combat',()=>{
@@ -337,8 +365,9 @@ test('the Mushroom Boss spawns once after North Trail and awards the reachable U
 
 test('Swamp boss flees at 40 HP for direct, fatal and periodic damage and can be finished only at the corner',()=>{
   const map=JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj',import.meta.url)));
-  const {kind,spawn,escape:{corner,hpThreshold,southApproach,negotiationRadius,pace}}=SWAMP_MINI_BOSS;
-  const terrain=createSwampSpawnTerrain(readFootObstacles(map),{left:0,top:0,right:1920,bottom:1920},8,resolveSpawn(map));
+  const {kind,spawn,escape:{corner,hpThreshold,negotiationRadius,pace}}=SWAMP_MINI_BOSS;
+  const bounds={left:0,top:0,right:1920,bottom:1920},obstacles=readFootObstacles(map);
+  const terrain=createSwampSpawnTerrain(obstacles,bounds,8,resolveSpawn(map));
   const player={...spawn,displayHeight:70};
   for(const damage of [1,200,'burning']){
     const run=new SwampRun(),bout=new CombatBout(undefined,undefined,undefined,{continuous:true});
@@ -374,19 +403,33 @@ test('Swamp boss flees at 40 HP for direct, fatal and periodic damage and can be
     assert.equal(bout.hitEnemy({damage:200},mob,mob.enemy,player),0);
     assert.equal(mob.burning,undefined);
     assert.equal(mob.shots.length+mob.boss.pendingSummons.length+bout.areas.length,0);
-    let gateOpened=false;
+    const south={x:333,y:682},inside={x:333,y:606};
+    const ordinaryMob=new SwampMob(bout,{kind:'slime',...south},terrain.slime,1);
+    ordinaryMob.navigation.terrain=withSouthGate(terrain.slime,obstacles,bounds,ordinaryMob.footRadius,
+      ()=>encounter.active&&!encounter.southExitOpen);
+    const playerCollision=swampPassageCollision(obstacles,bounds,8);
+    const playerCrossing=()=>playerCollision.resolve(south,inside,encounter.active,encounter.southExitOpen);
+    mob.escape.update(0,player);
+    assert.equal(encounter.southExitOpen,false);
+    ordinaryMob.moveGround(inside);
+    const gateBottom=MINI_ARENA_BARRIERS[1].y+MINI_ARENA_BARRIERS[1].height;
+    assert.ok(ordinaryMob.enemy.y>=gateBottom+ordinaryMob.footRadius);
+    assert.ok(playerCrossing().y>=gateBottom+8);
+    const still={x:mob.enemy.x,y:mob.enemy.y};
+    mob.escape.update(50,player);
+    assert.notDeepEqual({x:mob.enemy.x,y:mob.enemy.y},still);
+    assert.equal(encounter.southExitOpen,true);
+    ordinaryMob.moveGround(inside);
+    assert.equal(ordinaryMob.enemy.y,inside.y);
+    assert.deepEqual(playerCrossing(),inside);
     for(let i=0;i<180&&mob.escape.state==='fleeing';i++){
       const before={...mob.enemy};
       mob.escape.update(50,player);
       dialogue.update(50);
       assert.ok(terrain[kind].clear(mob.enemy));
       assert.ok(mob.enemy.hp>=1&&mob.enemy.hp<=before.hp);
-      if(!gateOpened&&encounter.southExitOpen){
-        assert.ok(Math.hypot(mob.enemy.x-southApproach.x,mob.enemy.y-southApproach.y)<8);
-        gateOpened=true;
-      }
+      assert.equal(encounter.southExitOpen,true);
     }
-    assert.ok(gateOpened);
     assert.equal(mob.escape.state,'cornered');
     assert.deepEqual([mob.enemy.x,mob.enemy.y,mob.enemy.hp],[corner.x,corner.y,1]);
     const advance=(ms,feet)=>{
@@ -606,8 +649,7 @@ test('Swamp focus loss resets Phaser movement and only a fresh game key press ca
   editorInput.closest=selector=>selector==='.swamp-editor'?editorInput:null;
   let down=false,velocity=0,active=true;
   const manager={queue:[]};
-  const interactKey=new EventEmitter();
-  const scene={game:{canvas},interactKey,sys:{isActive:()=>active},input:{keyboard:{manager,resetKeys(){down=false;}}},
+  const scene={game:{canvas},sys:{isActive:()=>active},input:{keyboard:{manager,isActive:()=>active,resetKeys(){down=false;}}},
     player:{setVelocity(x){velocity=x;}}};
   const fire=(target,type,fields={})=>{
     const event=new Event(type,{cancelable:true});
@@ -633,7 +675,7 @@ test('Swamp focus loss resets Phaser movement and only a fresh game key press ca
     press();
     const interact={type:'keydown',key:'e'};
     manager.queue=[{type:'keydown',key:'w'},interact];
-    interactKey.emit('down',interactKey,interact);
+    fire(document,'keydown',{key:'e',target:game});
     loseFocus();
     assert.equal(consumeInteractionPress(),false);
     assert.deepEqual([down,velocity],[false,0]);
@@ -651,32 +693,38 @@ test('Swamp focus loss resets Phaser movement and only a fresh game key press ca
   active=true;
   controller.abort();
   assert.equal(fire(canvas,'contextmenu').defaultPrevented,false);
-  assert.equal(interactKey.listenerCount('down'),0);
+  fire(document,'keydown',{key:'e',target:game});
+  assert.equal(consumeInteractionPress(),false);
 });
 
-test('a fast E tap survives keyup before the scene reads it and never retries a refused cast',()=>{
+test('a fast E tap survives a stale Phaser key and never retries a refused cast',()=>{
   const window=new EventTarget(), document=new EventTarget(), canvas=new EventTarget();
   document.defaultView=window;
   canvas.ownerDocument=document;
   canvas.closest=()=>null;
-  const key=new EventEmitter();
-  const scene={game:{canvas},interactKey:key,sys:{isActive:()=>true}};
+  let keyboardActive=true;
+  const key={isDown:true}; // Phaser never saw the keyup from a previous press.
+  const scene={game:{canvas},interactKey:key,sys:{isActive:()=>true},input:{keyboard:{isActive:()=>keyboardActive}}};
   const listeners=new AbortController();
   const consume=bindSwampMovementFocus(scene,listeners.signal);
   const player={x:400,y:304,displayHeight:64};
   const bout=new CombatBout(undefined,undefined,undefined,{continuous:true});
   bout.started=true;
   const runner=new CombatSkillRunner(bout);
-  const press={key:'e',target:canvas};
-  const tap=()=>{
-    key.originalEvent=press;
-    key.emit('down',key,press);
-    key.originalEvent={key:'e',type:'keyup',target:document};
+  const press=(type='keydown',fields={})=>{
+    const event=new Event(type,{cancelable:true});
+    for(const [name,value] of Object.entries({key:'e',target:canvas,...fields}))
+      Object.defineProperty(event,name,{value});
+    document.dispatchEvent(event);
+    return event;
   };
+  const tap=()=>{const event=press();press('keyup');return event;};
   const frame=()=>Boolean(consume())&&runner.use(2,[null,null,'drain'],player,()=>({x:500,y:285}));
   tap();
   assert.equal(frame(),true);
   assert.equal(runner.casting.skill.id,'drain');
+  assert.equal(key.isDown,true);
+  assert.equal(frame(),false);
   tap();
   assert.equal(frame(),false);
   runner.update(runner.cooldowns.get('drain'),player);
@@ -686,10 +734,16 @@ test('a fast E tap survives keyup before the scene reads it and never retries a 
   assert.equal(frame(),false);
   bout.stunMs=0;
   assert.equal(frame(),false);
-  key.emit('down',key,{...press,repeat:true});
+  press('keydown',{repeat:true});
   assert.equal(frame(),false);
+  press('keydown',{target:{closest:()=>true}});
+  assert.equal(consume(),false);
+  keyboardActive=false;
   tap();
-  assert.equal(consume(),press);
+  assert.equal(consume(),false);
+  keyboardActive=true;
+  const event=tap();
+  assert.equal(consume(),event);
   assert.equal(consume(),false);
   listeners.abort();
 });

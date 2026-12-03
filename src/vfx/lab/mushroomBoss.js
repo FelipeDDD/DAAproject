@@ -20,7 +20,8 @@ export const SUMMONS={
   swift:{kind:'swift'},
   frog:{kind:'frog'},
   snake:{kind:'snake'},
-  final:{kind:'big',label:'Enraged Big Slime',maxHp:260,size:1.7,scaleFactor:1.7/1.5,damage:42,contactDamage:12},
+  final:{kind:'big',label:'Enraged Big Slime',maxHp:260,size:1.7,scaleFactor:1.7/1.5,damage:42,contactDamage:12,
+    spreadSpeedFactor:0.85,chaseSpeedFactor:1.1},
 };
 
 const waves={90:['mini','mini','mini'],70:['poison','poison']};
