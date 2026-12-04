@@ -23,7 +23,7 @@ export class SwampCombatCasts {
     Object.assign(this,{scene,run,canUse});
     this.listeners=new AbortController();
     this.views=new Map();
-    this.runner=new CombatSkillRunner(bout,onHeal);
+    this.campaignRunner=new CombatSkillRunner(bout,onHeal);
     if(run.swampCooldowns)Object.assign(this.runner,run.swampCooldowns);
     run.swampCooldowns=null;
     const canvas=scene.game.canvas;
@@ -33,8 +33,21 @@ export class SwampCombatCasts {
     bindSwampCastInput(canvas,slot=>this.use(slot),signal);
   }
 
+  get runner(){return this.practice?.runner??this.campaignRunner;}
+
+  startPractice(bout,skills,onHeal){
+    this.practice={runner:new CombatSkillRunner(bout,onHeal),skills};
+    this.clearViews();
+  }
+
+  endPractice(){
+    this.practice.runner.reset();
+    this.practice=null;
+    this.clearViews();
+  }
+
   use(slot){
-    return this.canUse()&&this.runner.use(slot,this.run.equippedSkills,this.scene.player,this.aim);
+    return this.canUse()&&this.runner.use(slot,this.practice?.skills??this.run.equippedSkills,this.scene.player,this.aim);
   }
 
   update(dt){
@@ -52,14 +65,20 @@ export class SwampCombatCasts {
 
   reset(){
     this.runner.reset();
+    this.clearViews();
+  }
+
+  clearViews(){
     for(const view of this.views.values())view.destroy();
     this.views.clear();
   }
 
   destroy(){
     this.listeners.abort();
-    const {cooldowns,cooldownDurations}=this.runner;
+    const {cooldowns,cooldownDurations}=this.campaignRunner;
     this.run.swampCooldowns={cooldowns,cooldownDurations};
-    this.reset();
+    this.practice?.runner.reset();
+    this.campaignRunner.reset();
+    this.clearViews();
   }
 }

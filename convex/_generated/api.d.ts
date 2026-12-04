@@ -50,6 +50,8 @@ import type * as quizStatisticsStore from "../quizStatisticsStore.js";
 import type * as rewardStore from "../rewardStore.js";
 import type * as rouletteRewards from "../rouletteRewards.js";
 import type * as soloStudy from "../soloStudy.js";
+import type * as swampRunValidator from "../swampRunValidator.js";
+import type * as swampRuns from "../swampRuns.js";
 
 import type {
   ApiFromModules,
@@ -100,6 +102,8 @@ declare const fullApi: ApiFromModules<{
   rewardStore: typeof rewardStore;
   rouletteRewards: typeof rouletteRewards;
   soloStudy: typeof soloStudy;
+  swampRunValidator: typeof swampRunValidator;
+  swampRuns: typeof swampRuns;
 }>;
 
 /**

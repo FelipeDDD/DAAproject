@@ -1,9 +1,8 @@
-import { SKILLS } from '../vfx/lab/combatSkills.js';
 import catalog from '../combat/skillCatalog.json' with {type:'json'};
-import { canEquip } from '../combat/skillCatalogSchema.js';
+import { CAMPAIGN_SKILL_IDS, canEquip } from '../combat/skillCatalogSchema.js';
 import { FORGOTTEN_RUINS, SWAMP_MINI_BOSS, SWAMP_RUN } from './runConfig.js';
 
-const availableInCampaign=id=>Object.hasOwn(SKILLS,id)&&!SKILLS[id].sandboxOnly;
+const availableInCampaign=id=>CAMPAIGN_SKILL_IDS.includes(id);
 
 export class SwampRun {
   constructor(config=SWAMP_RUN,saved,skillCatalog=catalog){
@@ -149,17 +148,18 @@ export class SwampRun {
 }
 
 const tabRuns=new WeakMap();
-export function localSwampRun(game){
-  if(tabRuns.has(game))return tabRuns.get(game);
-  let saved;
-  try{saved=JSON.parse(globalThis.sessionStorage.getItem(SWAMP_RUN.storageKey));}catch{/* Memory still works. */}
-  const run=new SwampRun(SWAMP_RUN,saved);
+const writers=new WeakMap();
+export function attachSwampRun(game,run,save){
   tabRuns.set(game,run);
-  return run;
+  writers.set(run,save);
+}
+export function localSwampRun(game){
+  if(!tabRuns.has(game))tabRuns.set(game,new SwampRun());
+  return tabRuns.get(game);
 }
 
-export function saveSwampRun(run){
-  try{globalThis.sessionStorage.setItem(run.config.storageKey,JSON.stringify(run.snapshot()));}catch{/* Memory still works. */}
+export function saveSwampRun(run,options){
+  writers.get(run)?.(run.snapshot(),options);
 }
 
 // Dev tools can jump ahead with legal defaults for earlier choices. The

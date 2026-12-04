@@ -9,14 +9,21 @@ function introFixture() {
   return fixture;
 }
 
-test('the intro holds input through the five cards and the in-game line before starting a single fight', () => {
+function leaveIllustratedCard(menu, lineCount = 2) {
+  for (let i = 0; i < lineCount; i++) {
+    if (menu.lineTimer != null) menu.advance();
+    menu.advance();
+  }
+}
+
+test('the intro runs through the wall and union reveals before combat', () => {
   const {menu, scene, doc} = introFixture();
   let fights = 0;
   let revealed = false;
   menu.root.animate = (frames, options) => {
     assert.equal(frames[0].opacity, 1);
     assert.equal(frames.at(-1).opacity, 0);
-    assert.ok(options.duration > 2400);
+    assert.equal(options.duration, 620);
     return {cancel() {}};
   };
   assert.ok(menu.start(() => {
@@ -25,23 +32,94 @@ test('the intro holds input through the five cards and the in-game line before s
     fights++;
   }, {onReveal: () => { revealed = true; }}));
   assert.equal(menu.start(() => assert.fail('duplicate start')), false);
+  assert.equal(menu.root.querySelector('button'), menu.next);
+  assert.equal(menu.panel.querySelector('button'), undefined);
   assert.equal(menu.body.querySelector('h2').textContent, 'THE LICH LORD!');
   menu.advance();
-  const backdrops = new Set();
-  for (let i = 0; i < 5; i++) {
-    assert.equal(fights, 0);
-    assert.equal(scene.input.enabled, false);
-    assert.equal(doc.activeElement, menu.next);
-    assert.match(menu.body.querySelector('img').src, /^lich_lord_/);
-    backdrops.add(menu.panel.dataset.backdrop);
-    menu.next.events.click();
-  }
-  assert.equal(backdrops.size, 3);
+  assert.equal(menu.index, 0);
+  assert.match(menu.body.querySelector('img').src, /lich-card-01\.webp$/);
+  assert.equal(menu.body.querySelector('h2'), undefined);
+  assert.equal(scene.input.enabled, false);
+  leaveIllustratedCard(menu);
+  assert.equal(fights, 0);
+  assert.equal(scene.input.enabled, false);
+  assert.equal(doc.activeElement, menu.next);
+  assert.match(menu.body.querySelector('img').src, /assets\/lich\/lich-card-02\.png$/);
+  assert.equal(menu.panel.dataset.portraitSide, 'right');
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, 'I AM THE UNCHALLENGED MASTER OF ETERNAL DARKNESS!');
+  menu.next.events.click();
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, 'I AM THE ONE BEFORE WHOM EVEN DEATH MUST KNEEL!');
+  assert.equal(revealed, false);
+  menu.next.events.click();
+  assert.equal(menu.index, 2);
+  const verdict = menu.body.querySelector('img');
+  assert.match(verdict.src, /lich-dragon-verdict\.png$/);
+  assert.equal(menu.panel.dataset.cardReveal, 'verdict');
+  assert.equal(menu.panel.dataset.revealStage, 'close');
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, 'I ONCE DEFEATED A DRAGON...');
+  assert.equal(menu.completedLines.textContent, '');
+  assert.equal(menu.panel.dataset.revealStage, 'close');
+  menu.next.events.click();
+  assert.equal(menu.panel.dataset.revealStage, 'wide');
+  assert.equal(menu.completedLines.textContent, 'I ONCE DEFEATED A DRAGON...');
+  assert.equal(menu.written.textContent, '');
+  assert.equal(menu.body.querySelector('img'), verdict);
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, '...IN A LEGAL DISPUTE!');
+  assert.equal(menu.completedLines.textContent, 'I ONCE DEFEATED A DRAGON...');
+  assert.equal(revealed, false);
+  menu.next.events.click();
+  assert.equal(menu.index, 3);
+  const ritual = menu.body.querySelector('img');
+  assert.match(ritual.src, /lich-cactus-ritual\.png$/);
+  assert.equal(menu.panel.dataset.cardReveal, 'ritual');
+  assert.equal(menu.panel.dataset.revealStage, 'close');
+  assert.equal(menu.completedLines.textContent, '');
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, 'I ALSO SUCCESSFULLY RESURRECTED...');
+  assert.equal(menu.panel.dataset.revealStage, 'close');
+  menu.next.events.click();
+  assert.equal(menu.panel.dataset.revealStage, 'wide');
+  assert.equal(menu.body.querySelector('img'), ritual);
+  assert.equal(menu.completedLines.textContent, 'I ALSO SUCCESSFULLY RESURRECTED...');
+  assert.equal(menu.written.textContent, '');
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, '...A DEAD HOUSEPLANT!');
+  menu.next.events.click();
+  assert.equal(menu.index, 4);
+  const stare = menu.body.querySelector('img');
+  assert.match(stare.src, /lich\/stare\.webp$/);
+  assert.equal(menu.panel.dataset.cardReveal, 'stare');
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, 'WITH MY TERRIFYING GAZE...');
+  menu.next.events.click();
+  assert.equal(menu.panel.dataset.revealStage, 'close');
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, 'I SET A WORLD RECORD!');
+  menu.next.events.click();
+  assert.equal(menu.panel.dataset.revealStage, 'wide');
+  assert.equal(menu.body.querySelector('img'), stare);
+  assert.equal(menu.completedLines.textContent, 'WITH MY TERRIFYING GAZE...\nI SET A WORLD RECORD!');
+  assert.equal(menu.punchline.contains(menu.written), true);
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, '...FOR THE LONGEST UNINTERRUPTED STARE AT A WALL!');
+  menu.next.events.click();
+  assert.equal(menu.index, 5);
+  assert.equal(menu.panel.dataset.cardReveal, 'army');
+  assert.match(menu.body.querySelector('img').src, /lich-army\.webp$/);
+  assert.match(menu.unionPortrait.src, /lich-union\.webp$/);
+  leaveIllustratedCard(menu, 3);
   assert.ok(revealed && menu.active && !scene.input.enabled);
   menu.advance();
   assert.equal(fights, 0);
   menu.motion.onfinish();
   assert.equal(menu.active, false);
+  assert.equal(menu.panel.dataset.cardReveal, undefined);
+  assert.equal(menu.panel.dataset.revealStage, undefined);
+  assert.equal(menu.completedLines, null);
   menu.advance();
   assert.equal(fights, 1);
 });
@@ -54,14 +132,55 @@ test('Escape during the reveal restores input and cancels the queued fight', () 
     assert.ok(frames.every(frame => frame.opacity === 0));
     return {cancel() { this.cancelled = true; }};
   };
-  menu.start(() => assert.fail('cancelled fight started'), {onCancel: () => cancelled++});
+  menu.start(() => assert.fail('cancelled fight started'), {onCancel: () => {
+    assert.ok(scene.input.enabled && scene.input.keyboard.enabled);
+    cancelled++;
+  }});
   menu.advance();
-  for (let i = 0; i < 5; i++) menu.advance();
+  leaveIllustratedCard(menu);
+  leaveIllustratedCard(menu);
+  leaveIllustratedCard(menu);
+  leaveIllustratedCard(menu);
+  leaveIllustratedCard(menu, 3);
+  leaveIllustratedCard(menu, 3);
   const reveal = menu.motion;
   menu.handleKey({key: 'Escape', type: 'keydown', preventDefault(){}, stopImmediatePropagation(){}});
   assert.ok(reveal.cancelled && scene.input.enabled);
   reveal.onfinish();
   assert.equal(cancelled, 1);
+});
+
+test('the army discharges when the second line finishes, then pauses typing during the union transition', ({mock}) => {
+  mock.timers.enable({apis: ['setTimeout']});
+  for (const skip of [false, true]) {
+    const {menu, scene} = introFixture();
+    menu.start(() => assert.fail('cancelled fight started'));
+    menu.advance();
+    for (let i = 0; i < 4; i++) leaveIllustratedCard(menu);
+    leaveIllustratedCard(menu, 3);
+    menu.advance();
+    menu.advance();
+    assert.equal(menu.panel.dataset.armyDischarge, undefined);
+    assert.equal(menu.panel.dataset.revealStage, 'close');
+    assert.equal(menu.completedLines.textContent, 'I COMMAND AN INVINCIBLE ARMY OF THE UNDEAD!');
+    if (skip) menu.advance();
+    else for (const _ of 'THOUSANDS OF WARRIORS OBEY MY EVERY COMMAND!') mock.timers.tick(30);
+    assert.equal(menu.written.textContent, 'THOUSANDS OF WARRIORS OBEY MY EVERY COMMAND!');
+    assert.equal(menu.panel.dataset.armyDischarge, 'active');
+    assert.equal(menu.panel.dataset.revealStage, 'close');
+    menu.advance();
+    assert.equal(menu.panel.dataset.revealStage, 'wide');
+    assert.equal(menu.written.textContent, '');
+    mock.timers.tick(999);
+    assert.equal(menu.written.textContent, '');
+    mock.timers.tick(1);
+    assert.equal(menu.written.textContent, '.');
+    menu.handleKey({key: 'Escape', type: 'keydown', preventDefault(){}, stopImmediatePropagation(){}});
+    assert.equal(menu.panel.dataset.armyDischarge, undefined);
+    assert.equal(menu.lineTimer, null);
+    assert.equal(scene.input.enabled, true);
+    menu.destroy();
+  }
 });
 
 test('cancelling or leaving during a card discards the pending fight and allows a fresh intro', () => {
@@ -79,7 +198,8 @@ test('cancelling or leaving during a card discards the pending fight and allows 
   assert.ok(scene.input.keyboard.enabled);
 });
 
-test('a moving card ignores extra advances, and cancelling an exit invalidates its completion', () => {
+test('a moving card ignores extra advances, and cancelling an exit invalidates its completion', ({mock}) => {
+  mock.timers.enable({apis: ['setTimeout']});
   const {menu, scene} = introFixture();
   menu.win.matchMedia = () => ({matches: false});
   menu.panel.animate = () => ({cancel() {}});
@@ -91,8 +211,10 @@ test('a moving card ignores extra advances, and cancelling an exit invalidates i
   menu.advance();
   assert.equal(menu.motion, entering);
   entering.onfinish();
-  const pulses = menu.pulses;
-  menu.advance();
+  mock.timers.tick(650);
+  const pulse = menu.cardLightning;
+  assert.ok(pulse);
+  leaveIllustratedCard(menu);
   const leaving = menu.motion;
   menu.advance();
   assert.equal(menu.motion, leaving);
@@ -101,7 +223,60 @@ test('a moving card ignores extra advances, and cancelling an exit invalidates i
   leaving.onfinish();
   assert.equal(menu.index, -1);
   assert.ok(menu.active && !scene.input.enabled);
-  assert.ok(pulses.every(pulse => pulse.cancelled));
+  assert.ok(pulse.cancelled);
+  menu.destroy();
+});
+
+test('card lightning repeats with varied gaps and stops between cards and on Escape', ({mock}) => {
+  mock.timers.enable({apis: ['setTimeout']});
+  const randomValues = [.25, .5, .1, .7];
+  mock.method(Math, 'random', () => randomValues.shift() ?? .5);
+  const {menu, scene} = introFixture();
+  menu.win.matchMedia = () => ({matches: false});
+  menu.panel.animate = () => ({cancel() {}});
+  const pulses = [];
+  menu.bands.forEach((band, index) => {
+    band.animate = (_frames, options) => {
+      assert.equal(options.duration, 240);
+      pulses.push(index);
+      return {cancel() {}};
+    };
+  });
+  menu.start(() => assert.fail('cancelled fight started'));
+  menu.advance();
+  menu.motion.onfinish(); // Leave the opening.
+  menu.motion.onfinish(); // First card in place.
+  const glows = [];
+  menu.cardGlow.animate = (_frames, options) => {
+    glows.push({duration: options.duration, cancel() { this.cancelled = true; }});
+    return glows.at(-1);
+  };
+  mock.timers.tick(449);
+  assert.deepEqual(pulses, []);
+  mock.timers.tick(1);
+  assert.deepEqual(pulses, [0]);
+  mock.timers.tick(1399);
+  assert.deepEqual(pulses, [0]);
+  mock.timers.tick(1);
+  assert.deepEqual(pulses, [0, 1]);
+  mock.timers.tick(1999);
+  assert.deepEqual(pulses, [0, 1]);
+  mock.timers.tick(1);
+  assert.deepEqual(pulses, [0, 1, 0]);
+  assert.deepEqual(glows.map(glow => glow.duration), [240, 240, 240]);
+
+  leaveIllustratedCard(menu);
+  assert.ok(glows.every(glow => glow.cancelled));
+  mock.timers.tick(3000);
+  assert.deepEqual(pulses, [0, 1, 0]);
+  menu.motion.onfinish(); // First card out.
+  menu.motion.onfinish(); // Second card in place.
+  mock.timers.tick(650);
+  assert.deepEqual(pulses, [0, 1, 0, 1]);
+  menu.handleKey({key: 'Escape', type: 'keydown', preventDefault(){}, stopImmediatePropagation(){}});
+  mock.timers.tick(3000);
+  assert.deepEqual(pulses, [0, 1, 0, 1]);
+  assert.equal(scene.input.enabled, true);
   menu.destroy();
 });
 
@@ -123,7 +298,85 @@ test('a late portrait decode cannot advance a cancelled or restarted opening', a
   assert.equal(menu.root.dataset.opening, 'ready');
   menu.advance();
   assert.equal(menu.index, 0);
-  assert.equal(menu.body.querySelector('h2').textContent, 'The Lich Lord');
+  assert.equal(menu.panel.dataset.portraitSide, 'left');
   menu.destroy();
   assert.ok(scene.input.enabled);
+});
+
+test('opening captions reach the title at 7.5s, hold for Continue and reset on cancel', ({mock}) => {
+  mock.timers.enable({apis: ['setTimeout']});
+  const {menu, doc, scene} = introFixture();
+  const createElement = doc.createElement;
+  doc.createElement = tag => Object.assign(createElement(tag), {animate: (_frames, timing) => ({timing, cancel() {}})});
+  menu.start(() => assert.fail('cancelled fight started'));
+  assert.equal(menu.motion.timing.duration, 7500);
+  mock.timers.tick(4099);
+  assert.equal(menu.root.dataset.openingLine, undefined);
+  mock.timers.tick(1);
+  assert.equal(menu.root.dataset.openingLine, 'behold');
+  mock.timers.tick(1899);
+  assert.equal(menu.root.dataset.openingLine, 'behold');
+  mock.timers.tick(1);
+  assert.equal(menu.root.dataset.openingLine, 'suspense');
+  mock.timers.tick(1499);
+  menu.advance();
+  assert.equal(menu.index, -1);
+  assert.equal(menu.root.dataset.opening, 'rising');
+  mock.timers.tick(1);
+  menu.motion.onfinish();
+  assert.equal(menu.root.dataset.openingLine, undefined);
+  assert.equal(menu.root.dataset.opening, 'ready');
+  assert.ok(menu.body.querySelector('h2').querySelector('svg'));
+  mock.timers.tick(1500);
+  assert.equal(menu.index, -1);
+  assert.equal(menu.root.dataset.opening, 'ready');
+  assert.equal(doc.activeElement, menu.next);
+  menu.close();
+  menu.win.matchMedia = () => ({matches: true});
+  menu.start(() => {});
+  assert.deepEqual(menu.motion.timing, {duration: 0, delay: 7500, fill: 'forwards'});
+  mock.timers.tick(6000);
+  assert.equal(menu.root.dataset.openingLine, 'suspense');
+  menu.motion.onfinish();
+  menu.close();
+  menu.start(() => {});
+  menu.close();
+  mock.timers.tick(7500);
+  assert.equal(menu.root.dataset.openingLine, undefined);
+  assert.equal(scene.input.enabled, true);
+  menu.destroy();
+});
+
+test('the first card types one line at a time, skips with Continue and stops typing on Escape', ({mock}) => {
+  mock.timers.enable({apis: ['setTimeout']});
+  const {menu, scene} = introFixture();
+  menu.start(() => assert.fail('cancelled fight started'));
+  menu.advance();
+  const portrait = menu.body.querySelector('img');
+  mock.timers.tick(499);
+  assert.equal(menu.written.textContent, '');
+  mock.timers.tick(1);
+  assert.equal(menu.written.textContent, 'I');
+  mock.timers.tick(30);
+  assert.equal(menu.written.textContent, 'I ');
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, 'I AM THE DEVOURER OF A THOUSAND SOULS!');
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, '');
+  mock.timers.tick(30);
+  assert.equal(menu.written.textContent, 'I');
+  menu.next.events.click();
+  assert.equal(menu.written.textContent, 'I AM THE SUPREME OVERLORD OF THE SEVEN FORGOTTEN KINGDOMS!');
+  assert.equal(menu.body.querySelector('img'), portrait);
+  menu.next.events.click();
+  assert.equal(menu.index, 1);
+  mock.timers.tick(500);
+  mock.timers.tick(30);
+  assert.equal(menu.written.textContent, 'I ');
+  const written = menu.written;
+  menu.handleKey({key: 'Escape', type: 'keydown', preventDefault(){}, stopImmediatePropagation(){}});
+  mock.timers.tick(3000);
+  assert.equal(written.textContent, 'I ');
+  assert.equal(scene.input.enabled, true);
+  menu.destroy();
 });

@@ -2,8 +2,11 @@ import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { pvpModeValidator,payloadStateValidator } from './pvpModeValidators.js';
 import { matchSettingsValidator } from './pvpSettingsValidators.js';
+import { swampSnapshot } from './swampRunValidator.js';
 
 export default defineSchema({
+  swampRuns:defineTable({profileId:v.id('profiles'),revision:v.number(),snapshot:swampSnapshot})
+    .index('by_profile',['profileId']),
   pvpMatches:defineTable({
     matchSettings:v.optional(matchSettingsValidator),
     round:v.optional(v.number()),damageRevision:v.optional(v.number()),combatAuthorityId:v.optional(v.string()),

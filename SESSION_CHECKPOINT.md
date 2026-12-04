@@ -1,14 +1,7 @@
-# Checkpoint de continuidade — 03/12/2026
+# Checkpoint de continuidade — 04/12/2026
 
-## Estado atual
-
-- Forgotten Ruins tem um combate experimental com o Lich Lord em DEV. Perto do Lich, abra **Swamp Editor → Advanced → Start combat test**. O protótipo tem golpes de cajado, projétil espectral, impacto no chão e duas formações de caveiras lançadas pelo botão **Test skull formation**.
-- A intro escurece a arena e revela o retrato sombrio com fumaça roxa, brilho ciano e raios ramificados. **Continue** passa do retrato aos cinco cards. **Begin fight** retorna à arena, exibe a fala provisória em alemão e inicia o combate. **Esc** cancela a intro e restaura os controles. O PNG usado pelo jogo está em `tools/lich-preview/lich_lord_intro_sombrio.png`.
-- Swamp V3 registra o toque rápido de **E** do Life Steal mesmo se Phaser perdeu a soltura anterior. O respawn verifica o espaço dos pés e o acesso ao caminho, incluindo saves antigos, a prática DEV do Mushroom Boss e o checkpoint das Forgotten Ruins.
-- A Big Slime roxa dispara a 147 px/s no tiro normal e 221 px/s na rajada, com aproximação 10% mais rápida. A passagem sul da arena fica fechada até o Mushroom Boss começar a se mover na fuga. O bloqueio vale para o jogador e os mobs.
-
-## Validação e próxima sessão
-
-- Os testes automatizados cobrem avanço e cancelamento da intro, início do combate, formação de caveiras e colisões, Life Steal, checkpoints, Big Slime e abertura da barreira. O teste automatizado no Chrome também percorreu a abertura, os cinco cards e a volta ao combate em 1440×900, 390×844 e 844×390.
-- Em casa, fazer o playtest visual da abertura dentro da run, continuar os diálogos cômicos e desenvolver a primeira parte do encontro. Confirmar também a restauração dos espinhos em um Restart Run completo e conferir o brilho das barrinhas de recarga em jogo.
-- Crystal Stasis e Purifying Light seguem pendentes.
+- **Lich Lord em DEV.** Em uma run nova, use **Teleport to Lich Lord (DEV)** na escolha inicial ou em **Swamp Editor → Advanced**. Perto do Lich, **Start combat test** abre a intro. A prática usa combate e recargas próprios e volta à run sem gravar progresso.
+- **Introdução do Lich.** A revelação cinematográfica dura 7,5 s e segue para seis cards ilustrados. Depois dos dois títulos sérios vêm o dragão no tribunal, a ressurreição do cacto, o recorde da parede e o sindicato. O botão **Continue** fica fixo abaixo dos cards. O último card dispara uma descarga ao concluir a segunda fala e revela a greve com zoom, fumaça e crossfade.
+- **Save do Swamp.** Guests salvam no navegador. Contas usam Convex por perfil, com recuperação local de alterações pendentes, escolha explícita em conflitos e importação do save antigo da aba. A sincronização agrupa alterações a cada cinco minutos ou após marcos da run. O código do backend está no repositório e precisa estar disponível no deployment usado pelo cliente para sincronizar entre dispositivos.
+- **Validação.** Passaram 142 testes focados de intro, combate, Swamp e persistência. A prévia da intro foi conferida no Chrome em 1366×768, 1440×900 e 1920×1080.
+- **Próxima sessão.** Fazer o playtest da intro dentro da run e testar recuperação e sincronização entre dois navegadores usando o mesmo deployment Convex. Continuar os próximos cards cômicos e a primeira parte do encontro. Continuam pendentes o playtest do reset dos espinhos após **Restart Run**, Crystal Stasis e Purifying Light.

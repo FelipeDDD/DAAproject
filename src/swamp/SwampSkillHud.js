@@ -151,9 +151,9 @@ export class SwampSkillHud {
 }
 
 export class SwampChoices extends GameMenuModal {
-  constructor(scene,run,onChoose,onRestart){
+  constructor(scene,run,onChoose,onRestart,onLichPractice){
     super({scene,title:'Swamp abilities',eyebrow:'CHECKPOINT',footerText:'Abilities are equipped for this run.'});
-    Object.assign(this,{run,onChoose,onRestart});
+    Object.assign(this,{run,onChoose,onRestart,onLichPractice});
     this.root.classList.add('swamp-choices');
     const back=this.button('← Categories','collections-back',()=>{
       this.category=null;
@@ -234,6 +234,12 @@ export class SwampChoices extends GameMenuModal {
     this.body.append(node(this.doc,'p','',offer?'Choose an ability from '+offer.label+'.':'Choose a category.'));
     const grid=node(this.doc,'div','swamp-choice-grid');
     this.body.append(grid);
+    if(this.onLichPractice&&this.step.slot===0){
+      this.body.append(this.button('Teleport to Lich Lord (DEV)','swamp-choice-button',()=>{
+        this.close({restoreFocus:false});
+        this.onLichPractice();
+      }));
+    }
     if(!offer){
       for(const entry of offers)grid.append(this.button(entry.label,'swamp-choice-button',()=>{
         this.category=entry.id;this.showOverview();

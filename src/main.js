@@ -10,6 +10,8 @@ import { ProfileAuth } from './ProfileAuth.js';
 import { CurrencyClient,setCurrentCurrencyClient } from './economy/CurrencyClient.js';
 import { CurrencyHud } from './economy/CurrencyHud.js';
 import './economy/currency.css';
+import { attachSwampRun } from './swamp/SwampRun.js';
+import { createCampaignSession } from './swamp/campaignSession.js';
 
 let game, pausedScene;
 const presence=getPresence();
@@ -24,6 +26,26 @@ setCurrentCurrencyClient(currencyClient);
 const displaySettings=new DisplaySettingsController(document.getElementById('viewport-size'),()=>game?.scale.refresh());
 const backgroundSettings=new BackgroundSettingsController(
   document.getElementById('background-toggle'),document.getElementById('background-options'));
+let campaign;
+const saveStatus=document.getElementById('swamp-save-status');
+function showSaveStatus(state){
+  const labels={pending:'Swamp campaign saved on this device. Sync pending.',retry:'Swamp sync pending. Retrying automatically.',
+    conflict:'Swamp saves differ. Reload to compare your changes with the saved campaign.',
+    legacyInvalid:'The old tab save could not be imported. Its original data was kept.',
+    memory:'Cannot store a recovery copy in this browser. Keep this tab open until saving completes.'};
+  const message=labels[state]??'';
+  if(saveStatus.textContent===message)return;
+  saveStatus.textContent=message;
+  saveStatus.hidden=!message;
+}
+async function prepareCampaign(profile,token){
+  if(campaign?.run)return;
+  const session=createCampaignSession(presence,profile,token,state=>{
+    if(campaign===session)showSaveStatus(state);
+  });
+  campaign=session;
+  await session.open();
+}
 const menu=new CharacterMenu(presence,()=>{
   gameArea.hidden=false;changeButton.hidden=false;logoutButton.hidden=false;gameHud.setVisible(true);
   logoutButton.textContent=presence?.identity?.kind==='guest'?'Exit guest session':'Logout';
@@ -31,6 +53,10 @@ const menu=new CharacterMenu(presence,()=>{
   if(!game){
     const initialScene=GAME_SCENES_BY_KEY[targetRoom];
     game=new Phaser.Game({...gameConfig,scene:[initialScene,...gameConfig.scene.filter(scene=>scene!==initialScene)]});
+    if(campaign){
+      const session=campaign;
+      attachSwampRun(game,session.run,(snapshot,options)=>session.record(snapshot,options));
+    }
   }
   else if(pausedScene){
     const scene=pausedScene;pausedScene=null;
@@ -45,11 +71,19 @@ const menu=new CharacterMenu(presence,()=>{
       else game.scene.launch(targetRoom,{restoreClassState:true});
     }
   }
-});
+},GAME_SCENES_BY_KEY['swamp-v3-large']?prepareCampaign:null);
 const auth=new ProfileAuth(presence,{
   onAuthenticated(profile,token){currencyClient.start(token);menu.setAuthentication(profile,token);menu.show();},
   onGuest(guest){currencyClient.stop();menu.setGuestIdentity(guest);menu.show();},
-  onLoggedOut(){currencyClient.stop();menu.hide();},
+  onLoggedOut(){
+    if(campaign){
+      campaign.close();campaign=null;showSaveStatus('');
+      // Sleeping scenes and their event handlers still reference this profile.
+      // Start the next login with the same clean lifecycle as a fresh tab.
+      if(game)window.location.reload();
+    }
+    currencyClient.stop();menu.hide();
+  },
 });
 function releaseInitialLoading(){
   const stylesheetReady=getComputedStyle(document.documentElement)
@@ -89,7 +123,9 @@ function restoreProjectFocus(){
   });
 }
 
-function restoreFocusWhenVisible(){if(document.visibilityState==='visible')restoreProjectFocus();}
+function restoreFocusWhenVisible(){
+  if(document.visibilityState==='visible')restoreProjectFocus();
+}
 window.addEventListener('focus',restoreProjectFocus);
 document.addEventListener('visibilitychange',restoreFocusWhenVisible);
 
@@ -126,6 +162,15 @@ async function logoutProfile(){
   if(menu.pending)return;
   try{
     if(!gameArea.hidden)await changeCharacter();
+    if(campaign?.pending){
+      await campaign.flush();
+      if(campaign.pending&&!campaign.conflict)await campaign.flush();
+      if(campaign.pending&&!campaign.durable){
+        menu.message.textContent='Swamp changes are only in memory. Keep this tab open and free browser storage or reconnect before logging out.';
+        return;
+      }
+      if(campaign.pending&&!window.confirm('Swamp changes are still pending. Log out and recover them on this device at your next login?'))return;
+    }
     await auth.logout();menu.hide();changeButton.hidden=true;logoutButton.hidden=true;
   }catch(error){menu.message.textContent='Logout failed. Check the connection and try again.';console.warn(error);}
 }
@@ -137,6 +182,7 @@ window.addEventListener('character-session-lost',changeCharacter);
 // Prevent duplicate canvases and keyboard listeners during Vite hot reloads.
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
+    campaign?.close();
     menu.close();game?.destroy(true);closePresence();
     changeButton.removeEventListener('click',changeCharacter);
     logoutButton.removeEventListener('click',logoutProfile);

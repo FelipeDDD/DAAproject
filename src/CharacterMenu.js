@@ -10,8 +10,8 @@ export const createCharacterSessionId=createSessionId;
 const SELECTION_PREVIEW_STYLE='level3Preview';
 
 export class CharacterMenu {
-  constructor(presence,onChoose) {
-    Object.assign(this,{presence,onChoose});
+  constructor(presence,onChoose,prepareCampaign) {
+    Object.assign(this,{presence,onChoose,prepareCampaign});
     this.sessionId=createCharacterSessionId();
     this.root=document.getElementById('character-menu');
     this.message=document.getElementById('character-message');
@@ -107,6 +107,16 @@ export class CharacterMenu {
   async choose(c,previewStyle=null){
     if(this.pending||(!this.authToken&&!this.guest))return;
     this.pending=true;this.render();this.message.textContent='Claiming character…';
+    if(this.prepareCampaign){
+      this.message.textContent='Loading Swamp campaign…';
+      try{await this.prepareCampaign(this.profile,this.authToken);}
+      catch(error){
+        this.pending=false;this.render();
+        this.message.textContent='Swamp save could not be loaded. Your saves have been kept. Check the connection and select a character to retry.';
+        console.warn('Swamp campaign load failed',error);
+        return;
+      }
+    }
     try{
       const result=this.mode==='guest'
         ?await this.presence.client.mutation(this.presence.api.players.claimGuest,{

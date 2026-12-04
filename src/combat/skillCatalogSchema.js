@@ -1,5 +1,6 @@
 export const SKILL_CATALOG_ROUTE='/__combat-skill-catalog';
-export const SKILL_IDS=['cleaver','lash','drain','flurry','fireball','lance','meteor','fire-ring','tesla','healing-parry',
+export const CAMPAIGN_SKILL_IDS=['cleaver','lash','drain','flurry','fireball','lance','meteor'];
+export const SKILL_IDS=[...CAMPAIGN_SKILL_IDS,'fire-ring','tesla','healing-parry',
   'sacred-ground','healing-beam','twin-awl','tripwire','shard-mantle','windstep',
   'defensive-ground','projectile-reflection','temporary-obstacle','ice-pillar','null-bell'];
 export const SKILL_CATEGORIES={damage:'Damage',survival:'Survival',ultimate:'Ultimate'};

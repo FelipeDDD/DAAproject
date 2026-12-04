@@ -1,4 +1,6 @@
 .collections-overlay.lich-intro {
+  --lich-card-height: 64dvh;
+  --lich-action-height: calc(1.5em + .84rem + 2px);
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
   justify-items: center;
@@ -9,6 +11,20 @@
 .collections-overlay.lich-intro[hidden] { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .lich-intro[data-opening="rising"] .lich-opening-portrait::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(transparent 8%, #000e 25%, black 47%);
+    animation: lich-face-reveal ease-in-out both;
+    animation-duration: inherit;
+  }
+  @keyframes lich-face-reveal { 0%, 42% { opacity: 1; } 80%, 100% { opacity: 0; } }
+  .lich-intro[data-opening="rising"] .lich-opening-portrait::after {
+    animation: lich-eye-reveal ease-out both;
+    animation-duration: inherit;
+  }
+  @keyframes lich-eye-reveal { 0%, 77% { opacity: 0; } 100% { opacity: 1; } }
   .lich-intro[open] { animation-name: lich-blackout; animation-timing-function: ease-in; }
   @keyframes lich-blackout { from { background-color: transparent; } to { background-color: black; } }
 }
@@ -103,11 +119,14 @@
   max-width: 45ch;
 }
 .lich-intro-next {
-  grid-area: 2 / 2;
-  justify-self: end;
+  position: absolute;
+  top: calc(50% + var(--lich-card-height) / 2 + clamp(.65rem, 2dvh, 1.25rem));
+  left: 50%;
+  translate: -50% 0;
+  z-index: 3;
   padding: .42rem 1.2rem;
-  color: var(--glow);
-  border: 1px solid var(--angle);
+  color: #c3eced;
+  border: 1px solid #596e84;
   background: #10131b;
 }
 
@@ -120,12 +139,281 @@
   .lich-intro-portrait { height: auto; }
 }
 
-/* Full-screen painted frontispiece. The five sprite cards retain their letterbox. */
+.lich-intro .collections-panel[data-portrait-side] {
+  --glow: #c3eced;
+  --angle: #596e84;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr) var(--lich-action-height);
+  grid-template-areas: "portrait speech" "portrait action";
+  height: var(--lich-card-height);
+  min-height: 0;
+  overflow: clip;
+  padding: clamp(.85rem, 2vw, 2rem);
+  gap: .65rem clamp(1rem, 3vw, 3rem);
+  background: radial-gradient(ellipse at 48% 44%, #1c182f, #0b1018 70%);
+}
+.lich-intro .collections-panel[data-portrait-side="right"] {
+  grid-template-areas: "speech portrait" "action portrait";
+}
+.lich-intro .collections-panel[data-portrait-side]::before {
+  clip-path: none;
+  inset: 3%;
+  background:
+    radial-gradient(ellipse at 29% 56%, #63417d50, transparent 40%),
+    radial-gradient(ellipse at 65% 35%, #492c663d, transparent 43%);
+}
+.lich-intro .collections-panel[data-portrait-side]::after { content: none; }
+.lich-card-art {
+  grid-area: portrait;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.lich-card-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  image-rendering: auto;
+  mask-image: linear-gradient(90deg, transparent, black 7% 93%, transparent),
+    linear-gradient(180deg, black 88%, transparent);
+  mask-composite: intersect;
+}
+.lich-card-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 8% 25%, #7ceaf6a0, transparent 2px),
+    radial-gradient(circle at 15% 72%, #93e8ff80, transparent 1.6px),
+    radial-gradient(circle at 81% 84%, #65d9e78f, transparent 1.6px),
+    radial-gradient(circle at 91% 23%, #b4fcff93, transparent 2px);
+}
+.lich-card-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 20px #aee4ff8c;
+  background: linear-gradient(180deg, #bba8ff45, transparent 35% 65%, #87d9ff38);
+}
+.lich-card-speech {
+  grid-area: speech;
+  align-self: center;
+  margin: 0;
+  max-width: 21ch;
+  color: #f3eddf;
+  font: normal clamp(1.35rem, min(3.9vw, 7dvh), 4.1rem)/1.14 Georgia, serif;
+  letter-spacing: .035em;
+  text-shadow: 0 2px 6px #05060c;
+}
+.lich-card-unwritten { visibility: hidden; }
+.lich-card-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-card-reveal="verdict"] .lich-card-image {
+  clip-path: inset(0);
+  transform-origin: center top;
+}
+[data-card-reveal="verdict"][data-reveal-stage="close"] .lich-card-image {
+  clip-path: inset(0 0 50.2% 0);
+  transform: scale(1.75);
+}
+[data-card-reveal] .lich-card-speech {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: space-between;
+  gap: .5em;
+  padding-block: clamp(.5rem, 3dvh, 2rem);
+}
+.lich-card-completed-lines { white-space: pre-line; }
+.lich-card-completed-lines:empty { display: none; }
+[data-card-reveal="ritual"] .lich-card-art { overflow: clip; }
+[data-card-reveal="ritual"] .lich-card-image {
+  scale: -1 1;
+  transform-origin: center top;
+}
+[data-card-reveal="ritual"][data-reveal-stage="close"] .lich-card-image { transform: scale(1.94); }
+
+@media (max-aspect-ratio: 1/1) {
+  .lich-intro .collections-panel[data-portrait-side] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas: "portrait" "speech" "action";
+  }
+  .lich-card-speech {
+    justify-self: center;
+    max-width: none;
+    min-height: 3lh;
+    font-size: clamp(1.05rem, 5vw, 1.6rem);
+    text-align: center;
+  }
+}
+.lich-intro .collections-panel[data-card-reveal="stare"] {
+  grid-template: "speech" auto "portrait" minmax(0, 1fr) "punchline" auto / minmax(0, 1fr);
+  padding: clamp(.65rem, 1.6dvh, 1.25rem);
+  gap: clamp(.3rem, 1dvh, .65rem);
+}
+[data-card-reveal="stare"] :is(.lich-card-speech, .lich-stare-punchline) {
+  display: block;
+  justify-self: center;
+  align-self: stretch;
+  max-width: 100%;
+  padding: 0;
+  margin: 0;
+  color: #f3eddf;
+  font: normal clamp(1.2rem, min(2.5vw, 4dvh), 2.75rem)/1.14 Georgia, serif;
+  letter-spacing: .035em;
+  text-align: center;
+  text-shadow: 0 2px 6px #05060c;
+}
+[data-card-reveal="stare"] .lich-card-speech { min-height: 2lh; }
+.lich-stare-punchline { grid-area: punchline; min-height: 1lh; }
+[data-card-reveal="stare"] .lich-card-completed-lines:not(:empty) { display: block; }
+[data-card-reveal="stare"] .lich-card-art {
+  justify-self: center;
+  width: min(100%, 108dvh);
+  overflow: clip;
+  mask-image: linear-gradient(90deg, transparent, black 5% 95%, transparent);
+}
+[data-card-reveal="stare"] .lich-card-image {
+  width: 100%;
+  min-width: 0;
+  object-fit: cover;
+  object-position: center 10%;
+  scale: -1 1;
+  transform-origin: center 35%;
+  mask-image: none;
+}
+[data-card-reveal="stare"][data-reveal-stage="close"] .lich-card-image {
+  transform: translateX(-61%) scale(2.4);
+}
+
+[data-card-reveal="army"] .lich-card-art {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  justify-self: center;
+  width: min(100%, 56dvh);
+  overflow: clip;
+}
+[data-card-reveal="army"] .lich-card-image {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  mask-image: linear-gradient(180deg, black 96%, transparent);
+}
+[data-card-reveal="army"] .lich-card-speech {
+  font-size: clamp(1.2rem, min(3.35vw, 5.25dvh), 3.7rem);
+}
+.lich-army-invincible { transform-origin: center 83%; }
+[data-card-reveal="army"] .lich-army-union {
+  visibility: hidden;
+  opacity: 0;
+  object-fit: cover;
+  object-position: center top;
+}
+[data-card-reveal="army"][data-reveal-stage="wide"] .lich-army-invincible {
+  opacity: 0;
+  transform: scale(1.43);
+}
+[data-card-reveal="army"][data-reveal-stage="wide"] .lich-army-union {
+  visibility: visible;
+  opacity: 1;
+}
+.lich-intro svg.lich-army-discharge {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+  mask-image: linear-gradient(90deg, transparent, black 9% 91%, transparent);
+}
+.lich-army-discharge circle {
+  fill: #b7ffff;
+  filter: drop-shadow(0 0 2px #ad83ff);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-card-reveal="army"] .lich-army-invincible {
+    transition: opacity .65s ease .17s, transform .82s cubic-bezier(.35, 0, .35, 1);
+  }
+  [data-card-reveal="army"][data-reveal-stage="wide"] .lich-army-union {
+    transition: opacity .60s ease .22s;
+  }
+  [data-card-reveal="army"][data-reveal-stage="wide"] .lich-card-art::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 34% 64%, #683f94c9, transparent 57%),
+      radial-gradient(ellipse at 67% 54%, #391f63e6, transparent 64%);
+    animation: lich-army-smoke .82s ease-in-out both;
+  }
+  @keyframes lich-army-smoke {
+    from { opacity: 0; transform: scale(.88) translateY(9%); }
+    45% { opacity: .8; }
+    to { opacity: 0; transform: scale(1.15) translateY(-7%); }
+  }
+  [data-army-discharge][data-reveal-stage="close"] {
+    --discharge-time: 1100ms;
+  }
+  [data-army-discharge][data-reveal-stage="close"] svg.lich-army-discharge { display: block; }
+  [data-army-discharge][data-reveal-stage="close"] .lich-army-invincible {
+    animation: lich-reflected-light var(--discharge-time) ease-out;
+  }
+  .lich-army-discharge circle { animation: lich-strike-spark .82s ease-out .12s both; }
+  .lich-army-discharge .lich-strike-channel:nth-of-type(3) { stroke: #c9afff; }
+  [data-card-reveal="stare"] .lich-card-image {
+    transition: transform .82s cubic-bezier(.5, 0, .35, 1);
+  }
+  [data-card-reveal="verdict"] .lich-card-image {
+    transition: clip-path .48s ease-in-out, transform .48s ease-in-out;
+  }
+  [data-card-reveal="ritual"] .lich-card-image {
+    transition: transform .8s cubic-bezier(.5, 0, .35, 1);
+  }
+  [data-card-reveal="ritual"][data-reveal-stage="wide"] .lich-card-art::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(ellipse 29% 26% at 50% 69%, #64ffe74d, transparent);
+    mix-blend-mode: screen;
+    animation: lich-ritual-pulse .8s ease-out both;
+  }
+  @keyframes lich-ritual-pulse {
+    0%, 28%, 100% { opacity: 0; }
+    62% { opacity: .7; }
+  }
+  .lich-intro .collections-panel[data-portrait-side]::before {
+    animation: lich-card-drift 12s ease-in-out infinite alternate;
+  }
+  .lich-card-art::after { animation: lich-card-drift 9s ease-in-out infinite alternate-reverse; }
+  @keyframes lich-card-drift {
+    from { opacity: .46; transform: translate(-2%, 1%); }
+    to { opacity: .82; transform: translate(2%, -2%); }
+  }
+}
+
+/* Full-screen painted frontispiece. The cards retain their letterbox. */
 .lich-intro[data-opening] .collections-panel {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template: 1fr auto auto / 1fr;
+  grid-template: 1fr auto var(--lich-action-height) / 1fr;
   justify-items: center;
   width: 100%;
   height: 100%;
@@ -154,15 +442,17 @@
     radial-gradient(ellipse at 36% 80%, #7a429455, transparent 24%),
     radial-gradient(ellipse at 83% 26%, #794ba344, transparent 18%);
 }
-.lich-opening-portrait {
+.lich-opening-portrait, .lich-crown-discharge {
   position: absolute;
   inset: 0;
   margin: auto;
   width: min(100vw, 80dvh);
   height: fit-content;
   aspect-ratio: 1122 / 1402;
-  opacity: 0;
   pointer-events: none;
+}
+.lich-opening-portrait {
+  opacity: 0;
   mask-image: linear-gradient(90deg, transparent, black 12% 88%, transparent),
     linear-gradient(180deg, transparent, black 1.5% 78%, transparent);
   mask-composite: intersect;
@@ -176,18 +466,54 @@
   mix-blend-mode: screen;
 }
 .lich-intro[data-opening="ready"] .lich-opening-portrait { opacity: 1; }
-.lich-opening-title {
+.lich-crown-discharge {
+  display: none;
+  height: auto;
+  overflow: visible;
+  z-index: 1;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.lich-strike-channel {
+  stroke: #c5fffa;
+  filter: drop-shadow(0 0 1px #9764ff) drop-shadow(0 0 3px #9064ff) drop-shadow(0 0 8px #25959e);
+}
+.lich-strike-arcs {
+  stroke: #8be5df;
+  stroke-dasharray: 1;
+  filter: drop-shadow(0 0 2px #ad83ff);
+}
+.lich-crown-discharge circle { fill: #afffff; filter: drop-shadow(0 0 2px #8970ff); }
+.lich-opening-title, .lich-opening-line {
   position: relative;
   grid-area: 2 / 1;
   margin: 0;
+  z-index: 2;
   color: #f0dfb8;
-  font: normal clamp(1.75rem, min(6.6vw, 10dvh), 6.6rem)/1.1 Georgia, serif;
   letter-spacing: .11em;
   text-align: center;
   text-shadow: 0 2px 6px black, 0 0 26px #19101b;
 }
-.lich-intro[data-opening] .lich-intro-next { grid-area: 3 / 1; justify-self: center; position: relative; }
-.lich-intro[data-opening]:not([data-opening="ready"]) :is(.lich-opening-title, .lich-intro-next) { opacity: 0; }
+.lich-opening-title { font: normal clamp(1.9rem, min(7.5vw, 12dvh), 8rem)/1.1 Georgia, serif; }
+.lich-title-discharge { display: none; }
+.lich-opening-line { align-self: center; visibility: hidden; }
+.lich-opening-behold { font: normal clamp(1.1rem, 3.2vw, 3.1rem)/1.1 Georgia, serif; }
+.lich-opening-suspense { font: normal clamp(1.4rem, 4.8vw, 4.7rem)/1.1 Georgia, serif; }
+.lich-intro[data-opening-line="behold"] .lich-opening-behold,
+.lich-intro[data-opening-line="suspense"] .lich-opening-suspense { visibility: visible; }
+.lich-opening-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background: radial-gradient(ellipse at 40% 14%, #7cdad4ad, transparent 34%),
+    radial-gradient(ellipse at 60% 41%, #8063b875, transparent 42%);
+}
+.lich-intro[data-opening] .lich-intro-next { top: auto; bottom: max(3dvh, .6rem); }
+.lich-intro[data-opening]:not([data-opening="ready"]) :is(.lich-opening-title, .lich-intro-next) { visibility: hidden; }
 .lich-intro[data-opening] .lich-intro-lightning {
   position: absolute;
   top: 17%;
@@ -210,9 +536,70 @@
     45% { opacity: .65; }
     to { opacity: .85; transform: translate(4%, -3%) scale(1.05); }
   }
-  .lich-intro[data-opening] .lich-intro-lightning { animation: lich-side-arc 6.5s linear 1.2s infinite; }
-  .lich-intro[data-opening] .lich-intro-lightning:last-child { animation-delay: 2.25s; animation-duration: 7.2s; }
+  .lich-intro[data-opening="rising"] .lich-intro-lightning { animation: lich-side-arc 6.5s linear 1.2s infinite; }
+  .lich-intro[data-opening="rising"] .lich-intro-lightning:last-child { animation-delay: 2.25s; animation-duration: 7.2s; }
   @keyframes lich-side-arc { 0%, 5%, 100% { opacity: 0; } 1.5% { opacity: .48; } }
-  .lich-intro[data-opening="ready"] :is(.lich-opening-title, .lich-intro-next) { animation: lich-inscription .5s ease-out both; }
-  @keyframes lich-inscription { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .lich-intro[data-opening-line="behold"] .lich-opening-behold,
+  .lich-intro[data-opening-line="suspense"] .lich-opening-suspense { animation: lich-line-entry .28s ease-out both; }
+  @keyframes lich-line-entry { from { opacity: 0; } to { opacity: 1; } }
+  .lich-intro[data-opening="ready"] { --discharge-time: 1100ms; }
+  .lich-intro[data-opening="ready"] .lich-crown-discharge { display: block; }
+  .lich-intro[data-opening="ready"] .lich-title-discharge,
+  .lich-intro[data-opening="ready"] .lich-opening-title::before {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    animation: lich-channel var(--discharge-time) linear both;
+  }
+  .lich-intro[data-opening="ready"] .lich-title-discharge {
+    display: block;
+    left: -5%;
+    top: -11%;
+    width: 110%;
+    height: 122%;
+    overflow: visible;
+    fill: none;
+    stroke: #9af4f1;
+    filter: drop-shadow(0 0 2px #9879ee) drop-shadow(0 0 5px #499aa0);
+  }
+  .lich-intro[data-opening="ready"] .lich-opening-title::before {
+    content: "";
+    inset: -18% -8%;
+    background: radial-gradient(ellipse 32% 42% at 32% 57%, #468c965e, transparent),
+      radial-gradient(ellipse 30% 42% at 70% 43%, #8062ad65, transparent);
+  }
+  .lich-strike-channel { animation: lich-channel var(--discharge-time) linear both; }
+  @keyframes lich-channel {
+    0% { opacity: .6; } 5%, 17% { opacity: 1; } 33% { opacity: .57; }
+    67% { opacity: .15; } 100% { opacity: 0; }
+  }
+  .lich-strike-arcs { animation: lich-afterarc var(--discharge-time) ease-out both; }
+  @keyframes lich-afterarc {
+    0% { opacity: 0; stroke-dashoffset: 1; }
+    17% { opacity: .85; stroke-dashoffset: 0; }
+    43% { opacity: .52; } 100% { opacity: 0; stroke-dashoffset: 0; }
+  }
+  .lich-crown-discharge circle { animation: lich-strike-spark .82s ease-out .12s both; }
+  @keyframes lich-strike-spark {
+    0% { opacity: 0; } 10% { opacity: .9; }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+  }
+  .lich-intro[data-opening="ready"] .lich-opening-flash { animation: lich-title-flash var(--discharge-time) ease-out both; }
+  @keyframes lich-title-flash { 0%, 100% { opacity: 0; } 6% { opacity: .42; } 32% { opacity: .14; } }
+  .lich-intro[data-opening="ready"] .lich-opening-art { animation: lich-reflected-light var(--discharge-time) ease-out; }
+  @keyframes lich-reflected-light {
+    0%, 100% { filter: none; } 6% { filter: brightness(1.38) saturate(1.1); }
+    37% { filter: brightness(1.09); }
+  }
+  .lich-intro[data-opening="ready"] .lich-opening-portrait::after { animation: lich-charged-eye var(--discharge-time) ease-out; }
+  @keyframes lich-charged-eye {
+    0%, 100% { filter: none; }
+    6% { filter: brightness(1.7) drop-shadow(0 0 6px #59fff5); }
+  }
+  .lich-intro[data-opening="ready"] .lich-opening-title { animation: lich-inscription .5s ease-out both; }
+  .lich-opening-title { --inscription-start: .62; }
+  @keyframes lich-inscription { from { opacity: var(--inscription-start, 0); transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lich-intro[data-opening="rising"] .lich-opening-portrait { opacity: 1; }
 }

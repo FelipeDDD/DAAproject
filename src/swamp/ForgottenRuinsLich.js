@@ -2,19 +2,21 @@ import { createLichLordSprite } from './lichLordArt.js';
 import { createLichCombat, LICH_COMBAT, LICH_HOME, lichFrame, SKULL_FORMATION } from './lichCombat.js';
 import { LichAttackEffects } from './LichAttackEffects.js';
 import { LichIntro } from './LichIntro.js';
-import { WorldPrompt } from '../ui/WorldPrompt.js';
+import { TargetReactions } from '../vfx/lab/targetReactions.js';
+import { CombatBout } from '../vfx/lab/CombatBout.js';
 import './lichIntro.css';
 
 const phaseShift = 'lich_lord_phase2_phase_shift_down';
 const playerMark = {x: 920, y: 970};
-const playerLine = 'Neunhundert Jahre alt, und immer noch Probleme mit den Artikeln?';
 
 export class ForgottenRuinsLich {
   constructor(scene, editorControls) {
     this.scene = scene;
     this.intro = new LichIntro({scene});
-    this.speech = new WorldPrompt(scene, playerLine, {className: 'boss-speech-prompt', clamp: true});
-    this.cancelIntro = () => this.intro.close({restoreFocus: false});
+    this.cancelIntro = () => {
+      if(this.practice)this.leavePractice({resume:false});
+      else this.intro.close({restoreFocus:false});
+    };
     scene.events.on('pause', this.cancelIntro);
     this.sprite = createLichLordSprite(scene, LICH_HOME.x, LICH_HOME.y).setVisible(false);
     this.controls = document.createElement('fieldset');
@@ -54,7 +56,10 @@ export class ForgottenRuinsLich {
       if(this.actor)this.testFormation();
       else this.startFight(() => this.testFormation());
     });
+    this.returnButton=this.addButton('Return to run',()=>this.leavePractice());
+    this.returnButton.hidden=true;
     this.controls.append(info);
+    this.editorControls=editorControls;
     editorControls.append(this.controls);
     this.sprite.on('animationcomplete', ({ key }) => {
       if (this.actor) return;
@@ -68,6 +73,79 @@ export class ForgottenRuinsLich {
     });
   }
 
+  get available() {
+    const run=this.scene.swampRun;
+    return Boolean(this.practice||(run?.trailOpen&&run.run.canEnterRuins));
+  }
+
+  teleportForPractice() {
+    if(!import.meta.env.DEV)return false;
+    const {scene}=this;
+    const {player,swampRun:run,swampMobs:{editor}}=scene;
+    if(this.practice||this.actor||run.blocking||!scene.input.enabled)return false;
+    const toolbar=document.getElementById('play-toolbar');
+    if(!toolbar)return false;
+    player.body.updateFromGameObject();
+    const feet={x:playerMark.x+player.body.center.x-player.x,y:playerMark.y+player.body.center.y-player.y};
+    if(!run.terrain.clear(feet)||!run.terrain.sees(feet,LICH_HOME))return false;
+
+    const reactions=new TargetReactions(scene,run.reactions.nearest);
+    const bout=new CombatBout((victim,amount,point,{critical})=>{
+      reactions.hit(victim==='player'?player:this.sprite,critical,point,amount);
+    },Math.random,Math.random,{space:run.bout.space,continuous:true});
+    bout.reset([]);
+    // The fallback attack is supplied to the test runner only.
+    const skills=run.run.equippedSkills;
+    skills[0]??='cleaver';
+    this.practice={bout,skills,reactions,position:{x:player.x,y:player.y},facing:player.facing};
+    run.casts.startPractice(bout,skills,amount=>reactions.drainResult(player,amount));
+    editor.setOpen(false);
+    editor.root.inert=true;
+    run.controls.inert=true;
+    this.controls.classList.add('swamp-run-controls');
+    toolbar.append(this.controls);
+    this.returnButton.hidden=false;
+    run.placeAt(playerMark);
+    player.setFacing('right');
+    player.setDepth(player.y);
+    scene.hint.hidden=true;
+    run.prompt.setVisible(false);
+    run.ruinsPrompt.setVisible(false);
+    this.setAvailable(this.available);
+    scene.gameHud?.setHealth(bout.playerHp,run.run.config.maxHp);
+    run.updateSkillHud();
+    return true;
+  }
+
+  leavePractice({resume=true}={}) {
+    const practice=this.practice;
+    if(!practice)return;
+    this.practice=null;
+    this.intro.close({restoreFocus:resume});
+    this.endFight();
+    this.cameraReturn?.stop();
+    const {player,swampRun:run,swampMobs:{editor}}=this.scene;
+    run.casts.endPractice();
+    practice.reactions.clear();
+    editor.root.inert=false;
+    run.controls.inert=false;
+    this.controls.classList.remove('swamp-run-controls');
+    this.returnButton.hidden=true;
+    this.editorControls.append(this.controls);
+    if(player.body){
+      run.placeAt(practice.position);
+      player.setFacing(practice.facing);
+      player.setDepth(player.y);
+    }
+    this.setAvailable(this.available);
+    this.scene.gameHud?.setHealth(run.run.hp,run.run.config.maxHp);
+    if(resume){
+      run.updateSkillHud();
+      document.getElementById('game')?.focus({preventScroll:true});
+      run.openPendingChoice();
+    }
+  }
+
   testFormation() {
     const view=this.scene.cameras.main.worldView;
     if(this.actor?.queueSkulls(this.skulls,view))
@@ -76,7 +154,7 @@ export class ForgottenRuinsLich {
 
   startFight(afterStart) {
     const run = this.scene.swampRun;
-    if (!run?.run.canEnterRuins || run.blocking) return;
+    if (!this.available || run.blocking) return;
     if (this.distanceFromArena() > LICH_COMBAT.leash) {
       this.fight.textContent = 'Approach the Lich to start';
       return;
@@ -88,7 +166,10 @@ export class ForgottenRuinsLich {
       afterStart?.();
     }, {
       onReveal: () => this.stageReveal(),
-      onCancel: () => this.finishReveal(false),
+      onCancel: () => {
+        this.finishReveal(false);
+        this.leavePractice();
+      },
     })) {
       this.scene.player.setFacing(this.scene.player.facing,false);
       this.scene.swampMobs?.editor.setOpen(false);
@@ -107,7 +188,6 @@ export class ForgottenRuinsLich {
     player.setDepth(player.y);
     this.play(player.x < this.sprite.x ? 'idle_left' : 'idle_right');
     camera.setFollowOffset((player.x - this.sprite.x) / 2, (player.y - this.sprite.y) / 2 + 25);
-    this.speech.setPosition(player.x, player.y - player.displayHeight * player.originY - 8).setVisible(true);
   }
 
   finishReveal(completed) {
@@ -116,8 +196,7 @@ export class ForgottenRuinsLich {
     const camera = cameras.main;
     const {follow, facing, x, y} = this.staging;
     this.staging = null;
-    this.speech.setVisible(false);
-    if (!completed) {
+    if (!completed && player.body) {
       swampRun?.placeAt({x, y});
       player.setFacing(facing);
       player.setDepth(player.y);
@@ -139,10 +218,12 @@ export class ForgottenRuinsLich {
 
   beginCombat() {
     const run = this.scene.swampRun;
+    const bout=this.practice?.bout??run.bout;
+    if(this.practice)bout.started=true;
     this.reset();
-    this.actor = createLichCombat(run.bout,run.terrain);
+    this.actor = createLichCombat(bout,run.terrain);
     if (this.distanceFromArena()>LICH_COMBAT.attack.reach) this.actor.attackIndex=1;
-    run.bout.enemies.push(this.actor);
+    bout.enemies.push(this.actor);
     this.effects = new LichAttackEffects(this.scene);
     this.actor.onShotImpact=(point,depth)=>this.effects.impact(point,depth);
     for (const button of this.previewButtons) button.disabled = true;
@@ -155,10 +236,14 @@ export class ForgottenRuinsLich {
   }
 
   endFight() {
+    if(this.practice){
+      this.leavePractice();
+      return;
+    }
     if (!this.actor) return;
     const {bout}=this.actor;
     bout.enemies=bout.enemies.filter(actor=>actor!==this.actor);
-    this.scene.swampRun?.reactions.clear(this.sprite);
+    if(bout===this.scene.swampRun?.bout)this.scene.swampRun.reactions.clear(this.sprite);
     this.actor.stop();
     this.actor=null;
     this.effects.destroy();
@@ -172,7 +257,6 @@ export class ForgottenRuinsLich {
 
   updateCombat() {
     if (this.staging) {
-      this.speech.update();
       this.scene.player.updateCombatHudPosition();
     }
     const a=this.actor;
@@ -224,8 +308,8 @@ export class ForgottenRuinsLich {
   }
 
   destroy() {
+    this.leavePractice({resume:false});
     this.intro.destroy();
-    this.speech.destroy();
     this.scene.events.off('pause', this.cancelIntro);
     this.cameraReturn?.stop();
     this.endFight();

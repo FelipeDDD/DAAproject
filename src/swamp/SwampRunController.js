@@ -27,7 +27,8 @@ export class SwampRunController {
     this.sentry=new SwampSentry(scene,this.bout);
     this.terrain=createMobTerrain(scene.collisionLayer,scene.physics.world.bounds,scene.playerFootRadius);
     this.prompt=new WorldPrompt(scene,'[E] Collect checkpoint reward');
-    this.choices=new SwampChoices(scene,this.run,(category,skill)=>this.choose(category,skill),()=>this.restart());
+    this.choices=new SwampChoices(scene,this.run,(category,skill)=>this.choose(category,skill),()=>this.restart(),
+      import.meta.env.DEV?()=>this.teleportToLich():null);
     this.createRuinsPortals();
     this.reactions=new TargetReactions(scene,Phaser.Textures.FilterMode.NEAREST);
     this.mobs.onHit=(...hit)=>this.onHit(...hit);
@@ -45,7 +46,15 @@ export class SwampRunController {
   get trailOpen(){
     return this.run.ruinsUnlocked&&(!this.finale?.coverTrail||this.finale.elapsed>=TRAIL_CLEAR_MS);
   }
-  get movementFactor(){return this.bout.stunMs?0:this.bout.speedFactor*this.casts.runner.castSpeed;}
+  get lichPractice(){return this.scene.ruinsLich?.practice;}
+  get playerBout(){return this.lichPractice?.bout??this.bout;}
+  get movementFactor(){return this.playerBout.stunMs?0:this.playerBout.speedFactor*this.casts.runner.castSpeed;}
+
+  teleportToLich(){
+    if(this.scene.ruinsLich?.teleportForPractice())return true;
+    this.openPendingChoice();
+    return false;
+  }
 
   enter(arrival){
     const checkpoint=this.run.activeCheckpoint;
@@ -89,14 +98,15 @@ export class SwampRunController {
       enter:()=>{if(this.trailOpen&&this.run.canEnterRuins)this.scene.travelTo(FORGOTTEN_RUINS.arena);},
       leave:()=>{if(this.trailOpen&&this.run.canEnterRuins)this.scene.travelTo(FORGOTTEN_RUINS.mainHall);},
     }))return false;
-    if(this.run.reachRuinsPortal())saveSwampRun(this.run);
+    if(this.run.reachRuinsPortal())saveSwampRun(this.run,{milestone:true});
     this.ruinsPrompt.setVisible(false);
     return true;
   }
 
   canCast(){
-    return this.scene.scene.isActive()&&this.scene.input.enabled&&!this.blocking&&!this.bout.stunMs&&Boolean(this.run.skills[0])&&
-      this.run.hp>0&&!this.scene.chat?.isInputActive&&!document.querySelector(
+    const bout=this.playerBout;
+    return this.scene.scene.isActive()&&this.scene.input.enabled&&!this.blocking&&!bout.stunMs&&bout.started&&
+      bout.playerHp>0&&!this.scene.chat?.isInputActive&&!document.querySelector(
         '[data-block-game-shortcuts]:not([hidden]),.boss-reward-overlay:not([hidden])',
       );
   }
@@ -120,7 +130,7 @@ export class SwampRunController {
       this.collectionMs=0;
       this.collectionFx.update(0);
     }
-    this.refresh();
+    this.refresh({milestone:true});
     this.openPendingChoice();
     return true;
   }
@@ -128,24 +138,35 @@ export class SwampRunController {
   defeatElite(id){
     const step=this.run.next;
     if(step?.elite!==id||!step.drop||!this.terrain.clear(step.drop)||!this.run.defeat(id,this.finale?.point))return false;
-    this.refresh();
+    this.refresh({milestone:true});
     return true;
   }
 
   choose(category,skill){
     if(!this.run.choose(category,skill))return;
     this.choices.close();
-    this.refresh();
+    this.refresh({milestone:true});
     this.checkDefeatedCheckpoint();
   }
 
   openPendingChoice(){
-    if(!this.collectionFx&&this.bout.playerHp&&this.run.pendingChoice&&!this.choices.active)this.choices.show(this.run.pendingChoice);
+    if(!this.lichPractice&&!this.collectionFx&&this.bout.playerHp&&this.run.pendingChoice&&!this.choices.active)
+      this.choices.show(this.run.pendingChoice);
   }
 
   update(dt){
     if(this.scene.ruinsLich?.intro.active)return;
     const elapsed=Math.min(dt,50);
+    const practice=this.lichPractice;
+    if(practice){
+      const hp=practice.bout.playerHp;
+      practice.bout.update(elapsed,this.scene.player);
+      this.casts.update(elapsed);
+      practice.reactions.update(elapsed);
+      if(practice.bout.playerHp!==hp)this.scene.gameHud?.setHealth(practice.bout.playerHp,this.run.config.maxHp);
+      this.updateSkillHud();
+      return;
+    }
     if(this.collectionFx){
       this.collectionMs+=elapsed;
       this.collectionFx.update(this.collectionMs);
@@ -198,10 +219,10 @@ export class SwampRunController {
     this.updateSkillHud();
   }
 
-  refresh(){
+  refresh(saveOptions){
     this.bout.playerHp=this.run.hp;
     this.bout.started=Boolean(this.run.skills[0]);
-    saveSwampRun(this.run);
+    saveSwampRun(this.run,saveOptions);
     this.scene.gameHud?.setHealth(this.run.hp,SWAMP_RUN.maxHp);
     this.mobs.removeWhere(mob=>mob.enemy.hp&&mob!==this.miniBoss.practiceMob&&this.run.defeated.has(mob.spawnId));
     this.syncDrop();
@@ -211,9 +232,12 @@ export class SwampRunController {
 
   updateSkillHud(){
     const runner=this.casts.runner;
-    const reason=this.bout.stunMs?'Stun':runner.casting?'Casting':'';
-    this.hud.update(this.run,runner,this.canCast(),reason);
-    if(this.swapButton)this.swapButton.disabled=!this.run.canSwapMiddleSkills||this.blocking;
+    const practice=this.lichPractice;
+    const reason=this.playerBout.stunMs?'Stun':runner.casting?'Casting':'';
+    const display=practice?{config:this.run.config,skillIndicators:this.run.skillIndicators,
+      equippedSkills:practice.skills,hp:practice.bout.playerHp,canSwapMiddleSkills:false}:this.run;
+    this.hud.update(display,runner,this.canCast(),reason);
+    if(this.swapButton)this.swapButton.disabled=Boolean(practice)||!this.run.canSwapMiddleSkills||this.blocking;
     const pressed=String(this.run.skillIndicators==='player');
     if(this.indicatorsButton?.getAttribute('aria-pressed')!==pressed)
       this.indicatorsButton?.setAttribute('aria-pressed',pressed);
@@ -278,11 +302,16 @@ export class SwampRunController {
   }
 
   placeAt(point){
-    const {scene}=this;
-    scene.player.setVelocity(0,0);
-    scene.player.body.reset(point.x,point.y);
-    scene.player.body.updateFromGameObject();
-    scene.input.keyboard.resetKeys();
+    const {player,input}=this.scene;
+    const {body}=player;
+    body.reset(point.x,point.y);
+    body.updateFromGameObject();
+    // Reset uses the sprite's top-left. Keep the physics baselines at the
+    // actual feet if teleporting before Arcade's postUpdate in this frame.
+    body.prev.copy(body.position);
+    body.prevFrame.copy(body.position);
+    body.autoFrame.copy(body.position);
+    input.keyboard.resetKeys();
   }
 
   setHealth(hp){
@@ -362,6 +391,7 @@ export class SwampRunController {
   restart(){
     this.devBossAttempt=this.deathRespawn=null;
     this.run.restart();
+    saveSwampRun(this.run,{restart:true});
     this.respawn();
     this.openPendingChoice();
   }
@@ -440,7 +470,9 @@ export class SwampRunController {
         mob.escape.state==='fleeing'?'Follow the Mushroom Boss south.':
         mob.enemy.hp?'Mini-boss at '+mob.enemy.hp+' HP. Let the current milestone finish before hitting again.':'Mini-boss defeated.';
     }));
-    details.append(this.dev);
+    details.append(button('Teleport to Lich Lord (DEV)',()=>{
+      if(!this.teleportToLich())status.textContent='Finish the current activity before entering Lich practice.';
+    }),this.dev);
     this.refresh();
   }
 

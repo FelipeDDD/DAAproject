@@ -229,15 +229,27 @@ export class LargeSwampScene extends SwampScene {
 
   update(time,delta){
     const interactionPress=this.consumeInteractionPress();
+    const lich=this.ruinsLich;
+    if(lich?.practice&&!lich.intro.active&&Phaser.Input.Keyboard.JustDown(this.escapeKey)){
+      lich.leavePractice();
+      return;
+    }
     if(!this.swampRun?.blocking){
       const speed=this.player.speed;
       this.player.speed*=this.swampRun?.movementFactor??1;
-      try{super.update(time,delta,interactionPress);}
+      try{
+        if(lich?.practice){
+          this.player.update();
+          if(interactionPress)this.onUnhandledInteract(interactionPress);
+        }else super.update(time,delta,interactionPress);
+      }
       finally{this.player.speed=speed;}
     }
     this.swampRun?.update(delta);
-    if(import.meta.env.DEV)this.ruinsLich?.setAvailable(Boolean(this.swampRun?.trailOpen&&this.swampRun.run.canEnterRuins));
-    this.ruinsLich?.updateCombat();
+    if(lich){
+      lich.setAvailable(lich.available);
+      lich.updateCombat();
+    }
     this.trailBarrierView.setVisible(!this.swampRun?.trailOpen);
     const closed=this.miniArenaClosed;
     const southVisible=this.southArenaBlocked;
