@@ -221,6 +221,7 @@ const characterDelayMs = 30;
 const armyLineDelayMs = 450;
 const unionLineDelayMs = 1000;
 const cardCameraMs = 800;
+const introSeenKey = 'daa.lich-intro-seen';
 
 export class LichIntro extends GameMenuModal {
   constructor(options) {
@@ -229,9 +230,12 @@ export class LichIntro extends GameMenuModal {
     this.root.style.animationDuration = blackoutMs + 'ms';
     this.body.setAttribute('aria-live', 'polite');
     this.next = this.button('Continue (Space)', 'lich-intro-next', () => this.advance());
+    this.skip = this.button('Skip to fight', 'lich-intro-next lich-intro-skip', () => this.skipToLastLine());
+    this.skip.hidden = true;
+    try { this.introSeen = this.win?.localStorage?.getItem(introSeenKey) === '1'; } catch { /* Storage is optional. */ }
     this.panel.replaceChildren(this.body);
     this.bands = [lightningBand(this.doc, 14), lightningBand(this.doc, 31)];
-    this.root.replaceChildren(this.bands[0], this.panel, this.next, this.bands[1]);
+    this.root.replaceChildren(this.bands[0], this.panel, this.next, this.skip, this.bands[1]);
     this.art = node(this.doc, 'img', 'lich-opening-art');
     this.art.alt = 'The crowned Lich Lord emerging from purple smoke';
     this.cardPortraits = cards.map(() => node(this.doc, 'img', 'lich-card-image'));
@@ -242,6 +246,7 @@ export class LichIntro extends GameMenuModal {
     if (this.active) return false;
     this.index = -1;
     if (!this.open()) return false;
+    this.skip.hidden = !this.introSeen;
     this.onFinish = onFinish;
     this.onReveal = onReveal;
     this.onCancel = onCancel;
@@ -324,6 +329,7 @@ export class LichIntro extends GameMenuModal {
 
   writeLine(delay) {
     const card = cards[this.index];
+    if (this.index === cards.length - 1 && this.lineIndex === card.lines.length - 1) this.skip.hidden = true;
     const line = card.lines[this.lineIndex];
     let interval = characterDelayMs;
     const beat = card.reveal?.beats?.[this.lineIndex];
@@ -409,7 +415,7 @@ export class LichIntro extends GameMenuModal {
   revealPortrait() {
     const generation = this.generation;
     const reveal = () => {
-      if (!this.active || this.generation !== generation) return;
+      if (!this.active || this.index !== -1 || this.generation !== generation) return;
       this.portrait.style.animationDuration = openingRevealMs + 'ms';
       this.root.dataset.opening = 'rising';
       const reduced = this.reducedMotion;
@@ -434,7 +440,7 @@ export class LichIntro extends GameMenuModal {
     };
     if (this.art.decode) {
       this.art.decode().then(reveal, () => {
-        if (this.active && this.generation === generation) this.firstCard();
+        if (this.active && this.index === -1 && this.generation === generation) this.firstCard();
       });
     } else reveal();
   }
@@ -529,6 +535,8 @@ export class LichIntro extends GameMenuModal {
       return;
     }
     if (this.index === cards.length - 1) {
+      this.introSeen = true;
+      try { this.win?.localStorage?.setItem(introSeenKey, '1'); } catch { /* Keep it in memory. */ }
       this.reveal();
       return;
     }
@@ -538,6 +546,25 @@ export class LichIntro extends GameMenuModal {
       this.showOverview();
       this.enterCard();
     });
+  }
+
+  skipToLastLine() {
+    if (!this.active || this.skip.hidden) return;
+    this.skip.hidden = true;
+    this.motion?.cancel();
+    this.motion = null;
+    this.clearOpeningText();
+    delete this.root.dataset.opening;
+    this.stopCardLightning();
+    clearTimeout(this.lineTimer);
+    this.captionHolding = false;
+    this.next.setAttribute('aria-disabled', 'false');
+    this.index = cards.length - 1;
+    this.showOverview();
+    this.lineIndex = cards[this.index].lines.length - 1;
+    this.writeLine(0);
+    this.finishLine();
+    this.next.focus({preventScroll: true});
   }
 
   reveal() {
@@ -587,7 +614,10 @@ export class LichIntro extends GameMenuModal {
       // Suppress native button activation on keyup after handling Space here.
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (event.type === 'keydown' && !event.repeat) this.advance();
+      if (event.type === 'keydown' && !event.repeat) {
+        if (event.target === this.skip) this.skipToLastLine();
+        else this.advance();
+      }
       return;
     }
     if (this.active && event.repeat && event.key === 'Enter') {
@@ -595,7 +625,8 @@ export class LichIntro extends GameMenuModal {
     }
     super.handleKey(event);
     if (this.active && event.type === 'keydown' && event.key === 'Tab' && !this.root.querySelector('[data-modal-tools]')) {
-      this.next.focus({preventScroll: true});
+      const target = !this.skip.hidden && this.doc.activeElement !== this.skip ? this.skip : this.next;
+      target.focus({preventScroll: true});
     }
   }
 
@@ -616,6 +647,7 @@ export class LichIntro extends GameMenuModal {
     this.completedLines = null;
     this.speech = this.punchline = this.visualLine = null;
     this.next.setAttribute('aria-disabled', 'false');
+    this.skip.hidden = true;
     this.onFinish = null;
     this.onReveal = null;
     const cancel = this.onCancel;

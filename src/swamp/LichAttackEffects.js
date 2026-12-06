@@ -2,12 +2,15 @@ import { CombatArenaEffects, landingShadow } from '../vfx/lab/CombatArenaEffects
 import { labSheets } from '../vfx/lab/sheetCatalog.js';
 import sheets from '../../tools/vfx-lab/sheets/combat-pixelfx.json' with {type:'json'};
 import { lichClips, skullSheet } from './lichLordArt.js';
-import { LICH_COMBAT, skullLaneY } from './lichCombat.js';
+import { LICH_COMBAT } from './lichCombat.js';
 
 // Offsets in world pixels from the feet, following the original 1.5x staff poses.
 const swing = {
   right: [19,-24,0], down: [0,-17,90], left: [-18,-29,180], up: [0,-43,-90],
 };
+const clamp01=value=>Math.max(0,Math.min(1,value));
+const floatArmorMin=2;
+const hoverHeight=26;
 
 function layer(scene, name) {
   const {width,height,anchor}=labSheets[name];
@@ -24,6 +27,10 @@ export class LichAttackEffects extends CombatArenaEffects {
     this.spark.anims.create({key:'contact',frames:scene.anims.generateFrameNumbers('vfx-lab-sheet-spark',{start:0,end:7}),frameRate:40});
     this.spark.on('animationcomplete',()=>this.spark.setVisible(false));
     this.wisps=scene.add.graphics();
+    this.ward=scene.add.graphics();
+    this.hoverAge=0;
+    this.hoverBlend=0;
+    this.blockAt=-Infinity;
     this.skulls=new Map();
   }
 
@@ -32,9 +39,60 @@ export class LichAttackEffects extends CombatArenaEffects {
       .setAlpha(.9).setVisible(true).play('contact');
   }
 
+  block() {
+    this.blockAt=this.floor.scene.time.now;
+  }
+
+  updateHover(plates,delta) {
+    this.hoverAge+=delta;
+    const rising=plates>=floatArmorMin;
+    this.hoverBlend=clamp01(this.hoverBlend+(rising?delta/460:-delta/720));
+    const fade=this.hoverBlend**2*(3-2*this.hoverBlend);
+    return (hoverHeight+2.6*Math.sin(this.hoverAge/360))*fade;
+  }
+
+  clearHover() {
+    this.hoverBlend=0;
+    this.blockAt=-Infinity;
+    this.ward.clear();
+    this.floor.clear();
+  }
+
+  drawWard({x,y},lift) {
+    const g=this.ward.clear().setDepth(y+2);
+    const fade=clamp01(lift/(hoverHeight-2));
+    if (fade>0) {
+      this.floor.fillStyle(0x151020,.17*fade).fillEllipse(x,y,48,16)
+        .fillStyle(0x151020,.31*fade).fillEllipse(x,y,36,10)
+        .lineStyle(1,0x9660d5,.36*fade).strokeEllipse(x,y,48,17);
+      for (let i=0;i<3;i++) {
+        const angle=this.hoverAge/520+i*Math.PI*2/3;
+        g.fillStyle(0xb281fa,(.36+.14*Math.sin(angle))*fade)
+          .fillCircle(x+Math.cos(angle)*21,y-lift-10+Math.sin(angle)*5,1.8);
+      }
+      g.lineStyle(2,0xa867f0,.2*fade).strokeEllipse(x,y-lift-8,43,15);
+    }
+    const block=clamp01((this.floor.scene.time.now-this.blockAt)/300);
+    if (block<1) {
+      const center=y-lift-38;
+      g.fillStyle(0x8955de,.23*(1-block)).fillEllipse(x,center,49,61)
+        .lineStyle(2,0xdac0ff,.92*(1-block)).strokeEllipse(x,center,48+13*block,59+12*block);
+      for(let i=0;i<5;i++){
+        const angle=i*Math.PI*2/5;
+        g.fillStyle(0xf7deff,.86*(1-block))
+          .fillCircle(x+Math.cos(angle)*(24+13*block),center+Math.sin(angle)*(30+14*block),2);
+      }
+    }
+  }
+
   draw(actor,deathArea,player) {
-    const bolts=actor.shots.filter(shot=>shot.kind==='bolt');
+    const lift=actor.visualLift??0;
+    const bolts=actor.shots.filter(shot=>shot.kind==='bolt').map(shot=>{
+      const offset=(shot.visualLift??0)*(1-clamp01(shot.elapsed/135));
+      return offset ? {...shot,y:shot.y-offset} : shot;
+    });
     super.draw(actor,deathArea,player,bolts);
+    this.drawWard(actor.enemy,lift);
     const scene=this.floor.scene;
     for(const [shot,sprite] of this.skulls){
       if(!actor.finished&&actor.shots.includes(shot))continue;
@@ -52,15 +110,11 @@ export class LichAttackEffects extends CombatArenaEffects {
       sprite.setPosition(shot.x,shot.y).setDepth(shot.y+15).setFlipX(Math.cos(shot.angle)<0)
         .setFrame(Math.floor(shot.elapsed/skullSheet.frameMs[0])%skullSheet.frameMs.length);
     }
-    const f=actor.formation;
-    if(!actor.attack&&!actor.finished&&f&&f.waves<2&&f.age>=f.waves*f.interval){
-      const view=scene.cameras.main.worldView,dir=f.waves===0?1:-1;
-      const x=dir===1?Math.max(765,view.left+12):Math.min(1300,view.right-12);
-      this.floor.lineStyle(2,0xa9f1d7,.75);
-      for(let i=0;i<f.count;i++){
-        const y=skullLaneY(f,i);
-        this.floor.lineBetween(x,y-4,x+dir*6,y).lineBetween(x+dir*6,y,x,y+4);
-      }
+    const view=scene.cameras.main.worldView;
+    this.floor.lineStyle(2,0xa9f1d7,.75);
+    for (const {dir, probeX, y} of actor.skullWarnings) {
+      const x = Math.max(view.left + 12, Math.min(probeX, view.right - 12));
+      this.floor.lineBetween(x,y-4,x+dir*6,y).lineBetween(x+dir*6,y,x,y+4);
     }
     const {attack,land,enemy,elapsed,direction}=actor;
     this.blade.setVisible(false);
@@ -101,7 +155,7 @@ export class LichAttackEffects extends CombatArenaEffects {
     if(!attack.released){
       const t=Math.min(1,elapsed/release);
       if(attack.kind==='special'){
-        const {hand}=attack,depth=enemy.y+(direction==='up'?-1:1);
+        const hand={x:attack.hand.x,y:attack.hand.y-lift},depth=enemy.y+(direction==='up'?-1:1);
         this.showOrb(hand,elapsed,.09+.17*t,.5+.48*t,depth);
         g.setDepth(depth+.1);
         for(let i=0;i<3;i++){
@@ -123,6 +177,6 @@ export class LichAttackEffects extends CombatArenaEffects {
     for(const sprite of this.skulls.values())sprite.destroy();
     this.skulls.clear();
     super.destroy();
-    for(const object of [this.blade,this.dust,this.spark,this.wisps])object.destroy();
+    for(const object of [this.blade,this.dust,this.spark,this.wisps,this.ward])object.destroy();
   }
 }

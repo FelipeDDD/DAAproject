@@ -158,7 +158,7 @@ export class CombatBout{
     if(this.suspended||!actor.enemy.hp||!this.playerHp)return 0;
     const damage=critical?skill.critical:skill.damage;
     const available=actor.boss?mushroomDamage(actor,damage):Math.min(damage,actor.enemy.hp);
-    const applied=available>0?(actor.adjustIncomingDamage?.(available)??available):available;
+    const applied=available>0?(actor.adjustIncomingDamage?.(available,{periodic})??available):available;
     if(!applied){
       this.onHit?.('enemy',0,point,{actor,immune:true});
       return 0;

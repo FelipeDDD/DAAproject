@@ -1,4 +1,5 @@
 import { node } from '../ui/GameMenuModal.js';
+import { STEPHEN_HEIGHTS, stephenVisual } from './LichStephenScenes.js';
 
 const swamp = 'swamp-v3-large';
 const maps = new Set(['school', 'outside', 'office2', 'office3', 'secret-path', 'swamp', swamp]);
@@ -28,6 +29,19 @@ export class LichDevTools {
     };
     button('TP Lich — Phase 1', () => this.teleport(1));
     button('TP Lich — Phase 2', () => this.teleport(2));
+    button('TP Lich — Phase 3', () => this.teleport(3));
+    const heightLabel = node(doc, 'label', '', 'Stephen height (px) ');
+    const height = node(doc, 'select', '');
+    height.append(...STEPHEN_HEIGHTS.map(value => node(doc, 'option', '', String(value))));
+    height.value = String(stephenVisual.height);
+    height.onchange = () => {
+      stephenVisual.height = Number(height.value);
+      if (scene.input.enabled) doc.getElementById('game')?.focus({preventScroll: true});
+    };
+    heightLabel.append(height);
+    actions.append(heightLabel);
+    this.skulls = button('Test skull waves', () => scene.mapKey === swamp
+      ? scene.ruinsLich?.startSkullWaves() : this.teleport('skulls'));
     this.next = button('Next Phase (DEV)', () => scene.ruinsLich?.nextPhase());
     this.damage = button('Damage Lich (DEV)', () => scene.ruinsLich?.damageBoss());
     this.damage.title = 'Apply 10 HP of damage to the Lich';
@@ -49,9 +63,10 @@ export class LichDevTools {
       const setDisabled = (button, disabled) => {
         if (button.disabled !== disabled) button.disabled = disabled;
       };
-      setDisabled(this.next, !(lich?.canHitBoss && lich.actor.nextPhase));
+      setDisabled(this.next, !(lich?.canHitBoss && lich.actor.nextPhaseHp != null));
       setDisabled(this.damage, !lich?.canHitBoss);
       setDisabled(this.skip, !lich?.introducing);
+      setDisabled(this.skulls, Boolean(lich?.introducing || lich?.actor?.formation));
     };
     scene.events.on('postupdate', this.refresh);
     mount();

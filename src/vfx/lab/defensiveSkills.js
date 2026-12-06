@@ -35,7 +35,7 @@ function raiseObstacle(a,runner,player){
   register(bout,ice?'icePillar':'raisedObstacle',a,bout.addObstacleCollider?.(rect));
 }
 
-const footRadius=actor=>Math.max(6,9*(actor.spec.size??1));
+const footRadius=actor=>actor.spec.footRadius??Math.max(6,9*(actor.spec.size??1));
 const obstacleActive=a=>a.age<a.skill.cast+(a.failed?220:a.skill.durationMs);
 
 export function traceCombatProjectile(bout,from,to,radius){

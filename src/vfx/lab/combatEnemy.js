@@ -204,7 +204,7 @@ export class CombatEnemy{
       this.shots=this.finished?[]:remaining;
     }
     if(this.finished||dt===0)return;
-    const wall=this.kind!=='ghost'&&(this.bout.raisedObstacle||this.bout.icePillar);
+    const wall=this.kind!=='ghost'&&!this.spec.sweepsGroundObstacles&&(this.bout.raisedObstacle||this.bout.icePillar);
     const before=wall&&{x:this.enemy.x,y:this.enemy.y};
     this.spec.update(this,player,movementDt,dt);
     // Some ground species add lateral drift directly after their planned step.

@@ -1,9 +1,12 @@
-# Checkpoint de continuidade — 06/12/2026
+# Checkpoint de continuidade — 07/12/2026
 
-- **Intro do Lich.** A sequência vai até a entrega da staff e o manual alemão, depois retorna à arena. **Continue (Space)** completa a fala em andamento ou avança o card.
-- **Encontro em DEV.** O painel permite entrar diretamente nas fases 1 e 2, causar dano real, avançar pelo limite de HP e pular a cena atual. A primeira invocação traz a mini slime funcional. Aos 70% do HP, duas faixas automáticas levam à segunda invocação. O gato é inofensivo, se limpa durante a fala do Lich e alterna caminhada e poses de descanso na arena.
+- **Intro do Lich.** **Continue (Space)** completa a fala ou avança o card. Após concluir a intro uma vez no navegador, **Skip to fight** reabre a última fala, que ainda precisa ser confirmada. A primeira invocação traz a mini slime funcional.
+- **Fase 2.** Aos 90% de HP, os cut-ins automáticos levam à invocação do gato. Ele fica na arena como personagem inofensivo. Depois das reações, dois cut-ins introduzem as ondas de caveiras, que se repetem junto dos ataques normais até os 80%.
+- **Fase 3.** Aos 80%, cut-ins e conjuração apresentam Stephen. Ele contorna paredes, pilares e o bloco central com a colisão real da cadeira. Começa com seis placas, perde uma por batida forte ou golpe direto durante reparo e deixa duas trilhas de fogo no chão durante o turbo com duas placas ou menos. As faixas contínuas de Campfire são visuais entre as áreas de dano existentes. Os propulsores usam o Flamethrower da PixelFX nas últimas placas.
+- **Fim da fase 3.** O Lich flutua visualmente a 26 px com duas placas ou mais e desce quando resta uma. Continua invulnerável a Felipe durante a luta com Stephen. Com a blindagem zerada, alinhe uma investida para Stephen atropelar o Lich. Após a saída pelo portal, o Lich retoma o combate e pode receber dano.
 - **Colisões.** O deslizamento em junções de retângulos preserva o movimento tangencial. O checkpoint inclui ajustes de colisão do Office 3 e o carregamento da configuração de oclusão do Swamp pelo Vite.
-- **Retomada.** Usar **TP Lich — Phase 2** para testar o cut-in e o gato. As próximas fases do encontro continuam em aberto.
+- **Retomada.** Use os atalhos **TP Lich — Phase 1/2/3**, **Next Phase (DEV)** e **Skip Scene (DEV)** no painel do Lich. A prática possui HP e recargas próprios e **Return to run** restaura a exploração. A luta depois de Stephen ainda precisa ser expandida. Os próximos parâmetros de balanceamento ficam em `lichCombat.js` e `lichStephen.js`.
+- **Validação do checkpoint.** Chrome desktop com intro completa, Skip to fight, gato e caveiras, cenário de Stephen e saída pelo portal. Verificados também TP, Skip Scene, Return to run, End combat test e Restart Run. Passaram 187 testes focados, build e `git diff --check`.
 
 ## Registro anterior — 04/12/2026
 

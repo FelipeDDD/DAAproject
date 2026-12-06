@@ -3,7 +3,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import { CombatBout } from '../src/vfx/lab/CombatBout.js';
 import { createCombatSpace, createMobTerrain } from '../src/swamp/mobMovement.js';
-import { readFootObstacles } from '../src/maps/footCollision.js';
+import { readFootObstacles, rectangleFootObstacle } from '../src/maps/footCollision.js';
 import { createLichCombat, LICH_HOME, LICH_COMBAT, SKULL_FORMATION, lichFrame } from '../src/swamp/lichCombat.js';
 import { SWAMP_PLAYER_COMBAT_GEOMETRY } from '../src/swamp/mobConfig.js';
 import { createLichMiniSlime, LICH_MINI_SLIME } from '../src/swamp/lichMiniSlime.js';
@@ -11,6 +11,9 @@ import { LICH_CUT_INS, phaseCutInFrame } from '../src/swamp/LichPhaseCutIn.js';
 import { supportsLichDevTools } from '../src/swamp/LichDevTools.js';
 import { CAT_SUMMONING, catSummoningState } from '../src/swamp/LichCatSummoning.js';
 import { LichArenaCat } from '../src/swamp/LichArenaCat.js';
+import { createStephenCombat, STEPHEN, traceStephen } from '../src/swamp/lichStephen.js';
+import { STEPHEN_FAREWELL } from '../src/swamp/LichStephenScenes.js';
+import { stephenDrivePose } from '../src/swamp/StephenDriveEffects.js';
 
 function encounter(obstacles=[]) {
   const bounds={left:0,top:0,right:1920,bottom:1920};
@@ -28,6 +31,9 @@ test('dodging beyond the Lich pursuit radius keeps DEV practice active', () => {
   Object.assign(player, {x: 877, y: 970});
   assert.equal(actor.shouldEndEncounter(player, true), false);
   assert.equal(actor.shouldEndEncounter(player, false), true);
+  actor.phaseIndex=2;
+  assert.equal(actor.shouldEndEncounter(player, false), false);
+  assert.equal(actor.shouldEndEncounter({x:600,y:970}, false), true);
   bout.hurt(bout.playerHp, player);
   assert.equal(actor.shouldEndEncounter(player, true), true);
 });
@@ -45,10 +51,10 @@ test('real damage crosses the Lich HP threshold once and freezes further damage 
   const hit = damage => bout.hitEnemy({damage}, actor, actor.enemy, player);
   const slime = createLichMiniSlime(bout, actor.terrain, {x: player.x, y: player.y});
   bout.enemies.push(slime);
-  assert.equal(hit(47), 47);
+  assert.equal(hit(15), 15);
   assert.equal(actor.pendingPhase, null);
-  assert.equal(hit(8), 8);
-  assert.equal(actor.enemy.hp, 105);
+  assert.equal(hit(160), 1);
+  assert.equal(actor.enemy.hp, 144);
   assert.equal(actor.pendingPhase, LICH_COMBAT.phases[0]);
   assert.equal(hit(10), 0);
   assert.equal(bout.hitEnemy({damage: 3}, slime, slime.enemy, player), 0);
@@ -63,6 +69,23 @@ test('real damage crosses the Lich HP threshold once and freezes further damage 
   assert.equal(bout.suspended, false);
   assert.equal(hit(10), 10);
   assert.equal(actor.pendingPhase, null);
+  assert.equal(hit(160), 6);
+  assert.equal(actor.enemy.hp, 128);
+  assert.equal(actor.pendingPhase, LICH_COMBAT.phases[1]);
+  assert.equal(hit(160), 0);
+  actor.finishPhase();
+  let blocked=0;
+  actor.onWardBlock=()=>blocked++;
+  assert.equal(hit(160), 0);
+  assert.equal(blocked, 1);
+  assert.equal(actor.enemy.hp, 128);
+  assert.equal(actor.pendingPhase, null);
+  assert.equal(bout.hitEnemy({damage:9},actor,actor.enemy,player,false,{periodic:true}),0);
+  assert.equal(blocked, 1);
+  assert.ok(actor.acceptStephenImpact());
+  actor.finishPhase();
+  assert.equal(hit(16), 16);
+  assert.equal(actor.enemy.hp, 112);
 });
 
 test('Next Phase uses actual HP and the same threshold with a living mini slime still present', () => {
@@ -75,7 +98,11 @@ test('Next Phase uses actual HP and the same threshold with a living mini slime 
   assert.equal(slime.enemy.hp, 3);
   assert.equal(actor.crossNextThreshold(player), false);
   actor.finishPhase();
+  assert.equal(actor.crossNextThreshold(player), true);
+  assert.equal(actor.enemy.hp, 128);
+  actor.finishPhase();
   assert.equal(actor.crossNextThreshold(player), false);
+  assert.equal(actor.enemy.hp, 128);
 });
 
 test('mini slime moves during hops, deals 1 HP per contact cooldown, and can be killed', () => {
@@ -118,9 +145,31 @@ test('the cut-in reveals and types both captions in order and fades out automati
   assert.equal(phaseCutInFrame(cut, end).done, true);
 });
 
+test('Old Tricks and the Stephen cut-ins leave reading time and have no reposition cue', () => {
+  const cut = LICH_CUT_INS['old-tricks'];
+  assert.equal(cut.beats[1].keepPrevious, true);
+  assert.equal(cut.beats[0].art, cut.beats[1].art);
+  assert.notEqual(cut.beats[1].art, cut.beats[2].art);
+  assert.equal(phaseCutInFrame(cut, cut.beats[0].ms + 329).characters, 0);
+  assert.ok(phaseCutInFrame(cut, 5300).zoom > 0);
+  for (const sequence of [cut, LICH_CUT_INS['stephen-charge']]) {
+    let start = 0;
+    for (const [index, beat] of sequence.beats.entries()) {
+      const state = phaseCutInFrame(sequence, start + beat.ms - 750);
+      assert.equal(state.index, index);
+      assert.equal(state.characters, beat.line.length);
+      assert.equal(state.veil, 0);
+      start += beat.ms;
+    }
+    assert.equal(phaseCutInFrame(sequence, start + sequence.exitMs - 1).done, false);
+    assert.equal(phaseCutInFrame(sequence, start + sequence.exitMs).done, true);
+  }
+});
+
 test('phase two reveals the cat after the release, then gives both reactions room to land', () => {
   const {releaseAt, catAt, reactionAt, reactionEnd, commandAt, commandEnd, endAt} = CAT_SUMMONING;
   assert.equal(LICH_COMBAT.phases[0].summon, 'cat');
+  assert.equal(LICH_COMBAT.phases[0].afterSummon, 'old-tricks');
   assert.equal(catSummoningState(0).line, 'ARISE, MY MOST FEARSOME SERVANT! OBEY YOUR MASTER!');
   assert.ok(releaseAt >= 8000 && releaseAt <= 10000 && catAt > releaseAt);
   assert.equal(catSummoningState(catAt - 1).catVisible, false);
@@ -166,31 +215,346 @@ test('the arena cat walks in all four directions and pauses within its walkable 
   assert.ok(sprite.destroyed);
 });
 
-test('skull formations cross from opposite sides, leave dodge lanes and stop at ruins pillars',()=>{
+test('three skull waves use their warned lanes and stop at the real ruins pillars',()=>{
   const map=JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj',import.meta.url)));
-  for(const [x,y,damage] of [[1040,965,20],[1040,999,0],[1040,895,0],[900,965,20]]){
-    const {actor,bout,player}=encounter(readFootObstacles(map));
-    Object.assign(player,{x,y});
-    const hp=bout.playerHp;
+  const obstacles=readFootObstacles(map);
+  for(const [x,y,damage] of [[1040,965,30],[1040,917,0],[900,917,0]]){
+    const {actor,bout,player}=encounter(obstacles);
+    actor.cooldown = Infinity; // Measure the skull lanes independently of normal attacks.
+    const feet={x,y};
+    assert.ok(actor.terrain.canReach({x,y:965},feet));
+    Object.assign(player,feet);
+    const hp=bout.playerHp, launches=[], impacts=[], warnings=new Map();
     const shots=new Set();
     const view={left:700,right:1380};
+    actor.onShotImpact=point=>impacts.push(point);
     assert.ok(actor.queueSkulls(SKULL_FORMATION,view));
     assert.equal(actor.queueSkulls(SKULL_FORMATION,view),false);
-    for(let ms=0;actor.formation&&ms<10000;ms+=10){
+    for(let ms=10;actor.formation&&ms<=9500;ms+=10){
+      for (const {dir,y} of actor.skullWarnings) {
+        const key=dir+':'+y;
+        if (!warnings.has(key)) warnings.set(key,ms-10);
+      }
       bout.update(10,player);
+      assert.ok(actor.shots.every(shot=>shot.kind==='skull'));
+      assert.ok(actor.shots.filter(shot=>shot.x>=765&&shot.x<=1300).length<=5);
       for(const shot of actor.shots){
         if(!shots.has(shot)){
-          assert.ok(Math.cos(shot.angle)>0?shot.x<view.left:shot.x>view.right);
-          assert.equal(ms+10,Math.cos(shot.angle)>0?650:1650);
+          const dir=Math.sign(Math.cos(shot.angle));
+          assert.ok(dir>0?shot.x<view.left:shot.x>view.right);
+          assert.equal(Math.abs(shot.x-LICH_HOME.x),430);
+          assert.equal(ms-warnings.get(dir+':'+shot.y),650);
+          launches.push([ms,dir,shot.y]);
           shots.add(shot);
         }
       }
     }
-    assert.equal(shots.size,10);
+    assert.deepEqual(launches, [
+      [650,1,875],[650,1,950],[650,-1,890],[650,-1,985],
+      [2500,-1,935],[3000,1,765],
+      [4100,1,835],[4250,-1,885],[4825,-1,950],[4950,1,1045],
+    ].map(([ms,dir,y])=>[Math.ceil(ms/10)*10,dir,y]));
+    assert.ok(impacts.some(p=>p.y===875&&p.x>765&&p.x<815), 'left pillar blocks the upper lane');
+    assert.ok(impacts.some(p=>p.y===890&&p.x>1240&&p.x<1300), 'right pillar blocks the upper lane');
+    assert.ok(impacts.some(p=>p.y===935&&p.x<=x+17.01), 'the staggered right lane reaches the player corridor');
+    assert.ok(impacts.some(p=>p.y===765&&p.x>=1300), 'upper lane crosses the arena');
+    assert.ok(impacts.some(p=>p.y===1045&&p.x>=1300), 'lower lane crosses the arena');
     assert.equal(actor.formation,null);
     assert.equal(actor.shots.length,0);
     assert.equal(hp-bout.playerHp,damage,`player at ${x},${y}`);
   }
+});
+
+test('phase two repeats skulls alongside normal attacks until the next transition',()=>{
+  const {actor,bout,player}=encounter();
+  const view={left:700,right:1380};
+  actor.updateSkullPressure(2000,view);
+  assert.equal(actor.formation,undefined);
+  assert.ok(actor.crossNextThreshold(player));
+  actor.stop();
+  actor.finishPhase();
+  actor.updateSkullPressure(SKULL_FORMATION.firstDelay,view);
+  assert.equal(actor.skullWarnings.length,4);
+  actor.attackIndex=1;
+  for(let i=0;i<75;i++)bout.update(10,player);
+  assert.ok(actor.shots.some(s=>s.kind==='skull'));
+  assert.equal(actor.attack?.kind,'special');
+  player.y = 1130;
+  for(let i=0;i<1000&&actor.formation;i++)bout.update(10,player);
+  assert.equal(actor.formation,null);
+  actor.updateSkullPressure(SKULL_FORMATION.repeatDelay-1,view);
+  assert.equal(actor.formation,null);
+  actor.updateSkullPressure(1,view);
+  assert.ok(actor.formation);
+  bout.update(650,player);
+  assert.equal(actor.shots.filter(s=>s.kind==='skull').length,4);
+  actor.launchShot(LICH_HOME,{x:LICH_HOME.x,y:LICH_HOME.y-50},{...LICH_COMBAT.special,kind:'bolt'});
+  assert.ok(actor.crossNextThreshold(player));
+  assert.equal(actor.enemy.hp,128);
+  assert.equal(bout.suspended,true);
+  assert.equal(actor.pendingPhase.cutIn,'stephen-charge');
+  actor.stop(); // The cut-in clears active shots and queued warnings in the same scene update.
+  assert.equal(actor.formation,null);
+  assert.deepEqual(actor.shots,[]);
+  assert.deepEqual(actor.skullWarnings,[]);
+  actor.finishPhase();
+  actor.updateSkullPressure(2000,view);
+  assert.equal(actor.formation,null);
+});
+
+test('Stephen charges through the player once, hits a wall and survives a broken chair',()=>{
+  const wall=rectangleFootObstacle({x:1050,y:830,width:10,height:150});
+  const {bout,player}=encounter([wall]);
+  bout.enemies.length=0;
+  const stephen=createStephenCombat(bout,{x:950,y:890});
+  bout.enemies.push(stephen);
+  Object.assign(player,{x:1000,y:893});
+  assert.equal(bout.hitEnemy({damage:200},stephen,stephen.enemy,player),0);
+  stephen.heading=0;
+  stephen.changePhase('aim');
+  bout.update(STEPHEN.aimMs-1,player);
+  assert.equal(stephen.phase,'aim');
+  bout.update(1,player);
+  for(let i=0;i<60&&stephen.phase==='turbo';i++)bout.update(10,player);
+  assert.equal(stephen.phase,'repair');
+  assert.ok(stephen.enemy.x<=1050-STEPHEN.radius+.01);
+  assert.equal(bout.playerHp,100-STEPHEN.damage);
+  const attack=()=>bout.hitEnemy({damage:200},stephen,stephen.enemy,player);
+  assert.equal(stephen.armorRemaining,5);
+  assert.equal(bout.hitEnemy({damage:200},stephen,stephen.enemy,player,false,{periodic:true}),0);
+  for (let remaining=4;remaining>=0;remaining--) {
+    assert.equal(attack(),1);
+    assert.equal(stephen.armorRemaining,remaining);
+  }
+  assert.equal(attack(),0);
+  assert.equal(stephen.enemy.hp,1);
+  assert.equal(stephen.finished,false);
+  bout.update(STEPHEN.repairMs,player);
+  assert.equal(stephen.phase,'cruise');
+  assert.equal(STEPHEN_FAREWELL.join(' '),
+    "I DID NOT CROSS REALITY FOR THESE GAS PRICES! I'M OUT OF HERE, BITCHES. BYE!");
+});
+
+test('Stephen warns only along a reachable trajectory and a missed run can be retried',()=>{
+  const map=JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj',import.meta.url)));
+  const {actor:lich,bout,player}=encounter(readFootObstacles(map));
+  lich.phaseIndex=2;
+  lich.enemy.hp=128;
+  lich.cooldown=Infinity;
+  Object.assign(lich.enemy,STEPHEN.lichPost);
+  Object.assign(player,{x:1085,y:805});
+  const from={x:1040,y:988};
+  const chair=createStephenCombat(bout,from,lich);
+  bout.enemies.push(chair);
+  for (const [heading,side,remaining] of [[Math.PI,'left',5],[0,'right',4]]) {
+    Object.assign(chair.enemy,{x:1040,y:890});
+    chair.heading=heading;
+    chair.changePhase('turbo');
+    for(let i=0;i<60&&chair.phase==='turbo';i++)bout.update(10,player);
+    assert.equal(chair.phase,'repair',side);
+    assert.ok(side==='left' ? chair.enemy.x>800 : chair.enemy.x<1270);
+    assert.equal(chair.armorRemaining,remaining);
+    bout.update(80,player);
+    assert.equal(chair.armorRemaining,remaining);
+  }
+  for(let i=0;i<4;i++)bout.hitEnemy({damage:1},chair,chair.enemy,player);
+  const open=encounter().bout.space;
+  const edge=traceStephen(open,from,{x:1040,y:1400});
+  assert.equal(edge.blocked,true);
+  assert.equal(edge.point.y,STEPHEN.arena.bottom-STEPHEN.radius);
+
+  Object.assign(chair.enemy,{x:1040,y:988});
+  chair.heading=0;
+  chair.changePhase('aim');
+  assert.equal(chair.aimThreat,null);
+  for(let i=0;i<170;i++)bout.update(10,player);
+  assert.equal(lich.pendingPhase,null);
+  assert.equal(chair.finished,false);
+
+  Object.assign(chair.enemy,from);
+  chair.heading=-Math.PI/2;
+  chair.changePhase('aim');
+  assert.ok(chair.aimThreat);
+  bout.update(STEPHEN.dangerAimMs-1,player);
+  assert.equal(chair.phase,'aim');
+  assert.equal(chair.heading,-Math.PI/2);
+  bout.update(1,player);
+  for(let i=0;i<72&&!lich.pendingPhase;i++)bout.update(10,player);
+  assert.equal(lich.pendingPhase?.departure,'stephen');
+  assert.equal(bout.suspended,true);
+  assert.equal(bout.playerHp,100);
+  assert.equal(lich.enemy.hp,128);
+  lich.finishPhase();
+  assert.equal(lich.spectralReach,undefined);
+  assert.equal(bout.suspended,false);
+});
+
+test('Stephen motor effects ramp up inside the existing aim and end without changing pose',()=>{
+  const peak = (start,end) => Math.max(...Array.from({length: end-start},(_,i)=>
+    stephenDrivePose('aim',start+i).flame));
+  assert.ok(peak(500,STEPHEN.aimMs) > peak(0,200));
+  const launch = stephenDrivePose('turbo',0);
+  const inFlight = stephenDrivePose('turbo',260);
+  assert.ok(launch.pitch < 0 && launch.flash > 0 && launch.flame > inFlight.flame);
+  assert.equal(Math.abs(inFlight.pitch),0);
+  assert.equal(inFlight.flash,0);
+  const repaired = stephenDrivePose('repair',STEPHEN.repairMs);
+  assert.ok(Math.abs(repaired.x)===0 && Math.abs(repaired.y)===0 && repaired.flame===0);
+});
+
+test('Stephen follows a swept detour around each Ruins column and the central block before aiming',()=>{
+  const map=JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj',import.meta.url)));
+  const obstacles=readFootObstacles(map);
+  for (const [label,from,goal] of [
+    ['left column',{x:914,y:884},{x:760,y:889}],
+    ['right column',{x:1133,y:876},{x:1290,y:887}],
+    ['block toward north',{x:1015,y:835},{x:1015,y:642}],
+    ['block toward south',{x:1015,y:642},{x:1015,y:835}],
+  ]) {
+    const {bout,player}=encounter(obstacles);
+    bout.enemies.length=0;
+    const chair=createStephenCombat(bout,from);
+    bout.enemies.push(chair);
+    Object.assign(player,goal);
+    chair.heading=Math.atan2(goal.y-from.y,goal.x-from.x);
+    chair.elapsed=STEPHEN.cruiseMs;
+    assert.ok(chair.trace(chair.enemy,goal).blocked);
+    let distanceMoved=0;
+    let ms=0;
+    while (chair.phase==='cruise' && ms<10000) {
+      const {x,y}=chair.enemy, heading=chair.heading;
+      bout.update(10,player);
+      ms+=10;
+      distanceMoved+=Math.hypot(chair.enemy.x-x,chair.enemy.y-y);
+      assert.equal(chair.trace({x,y},chair.enemy).blocked,false,label);
+      if (chair.phase==='cruise') assert.ok(Math.abs(chair.heading-heading)<=STEPHEN.turnRate/100+.000001);
+    }
+    assert.ok(distanceMoved>25,label);
+    assert.equal(chair.crashes,0,label);
+    assert.equal(chair.phase,'aim',label);
+    assert.equal(chair.trace(chair.enemy,goal).blocked,false,label);
+  }
+});
+
+test('Stephen steers out of all three Ruins obstacles after turbo impact and repair',()=>{
+  const map=JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj',import.meta.url)));
+  const obstacles=readFootObstacles(map);
+  for (const [label,from,heading] of [
+    ['left column',{x:1040,y:890},Math.PI],
+    ['right column',{x:1040,y:890},0],
+    ['central block',{x:1015,y:835},-Math.PI/2],
+  ]) {
+    const {bout,player}=encounter(obstacles);
+    bout.enemies.length=0;
+    const chair=createStephenCombat(bout,from);
+    bout.enemies.push(chair);
+    chair.heading=heading;
+    chair.changePhase('turbo');
+    for(let i=0;i<60&&chair.phase==='turbo';i++)bout.update(10,player);
+    assert.equal(chair.phase,'repair',label);
+    assert.ok(chair.enemy.y>STEPHEN.arena.top+STEPHEN.radius,label);
+    const contact={x:chair.enemy.x,y:chair.enemy.y};
+    bout.update(STEPHEN.repairMs,player);
+    assert.equal(chair.phase,'cruise',label);
+    for(let i=0;i<125;i++) {
+      const {x,y}=chair.enemy;
+      bout.update(10,player);
+      assert.equal(chair.trace({x,y},chair.enemy).blocked,false,label);
+    }
+    assert.ok(Math.hypot(chair.enemy.x-contact.x,chair.enemy.y-contact.y)>25,label);
+  }
+});
+
+test('Stephen closes the distance to a stationary Felipe beyond the old leash',()=>{
+  const map=JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj',import.meta.url)));
+  const {bout,player}=encounter(readFootObstacles(map));
+  bout.enemies.length=0;
+  const chair=createStephenCombat(bout,{x:750,y:889});
+  bout.enemies.push(chair);
+  Object.assign(player,{x:1290,y:895});
+  chair.heading=0;
+  assert.ok(chair.trace(chair.enemy,player).blocked);
+  for(let i=0;i<650&&chair.phase!=='aim';i++){
+    const from={x:chair.enemy.x,y:chair.enemy.y};
+    bout.update(10,player);
+    assert.equal(chair.trace(from,chair.enemy).blocked,false);
+  }
+  assert.equal(chair.phase,'aim');
+  assert.ok(Math.hypot(chair.enemy.x-player.x,chair.enemy.y-player.y)<=STEPHEN.approachRange);
+  assert.equal(chair.trace(chair.enemy,player).blocked,false);
+});
+
+test('unstable motors leave sparse warned flames with shared damage cooldown and cleanup',()=>{
+  const {bout,player}=encounter();
+  bout.enemies.length=0;
+  const chair=createStephenCombat(bout,{x:900,y:1010});
+  bout.enemies.push(chair);
+  Object.assign(player,{x:900,y:1090});
+  const turbo=plates=>{
+    chair.enemy.hp=1+plates;
+    Object.assign(chair.enemy,{x:900,y:1010});
+    chair.heading=0;
+    chair.changePhase('turbo');
+    for(let i=0;i<72;i++)bout.update(10,player);
+  };
+  turbo(3);
+  assert.equal(chair.firePatches.length,0);
+  turbo(2);
+  const {fire}=STEPHEN;
+  assert.ok(chair.firePatches.length>=3&&chair.firePatches.length<=fire.maxPatches);
+  assert.ok(chair.firePatches.every(p=>p.x<chair.enemy.x&&p.y===1010));
+  assert.equal(bout.playerHp,100); // Felipe stayed in the adjacent lane.
+  const patch=chair.firePatches.at(-1);
+  Object.assign(player,patch);
+  bout.update(10,player);
+  assert.equal(bout.playerHp,100);
+  chair.stunMs=fire.warningMs;
+  bout.update(fire.warningMs,player);
+  assert.equal(bout.playerHp,100-fire.damage);
+  Object.assign(player,chair.firePatches.at(-2));
+  bout.update(fire.cooldownMs-10,player);
+  assert.equal(bout.playerHp,100-fire.damage);
+  bout.update(10,player);
+  assert.equal(bout.playerHp,100-fire.damage*2);
+  turbo(0);
+  assert.ok(chair.firePatches.length>0);
+  Object.assign(player,{x:900,y:1090});
+  chair.changePhase('repair');
+  bout.update(fire.lifeMs,player);
+  assert.equal(chair.firePatches.length,0);
+  turbo(2);
+  chair.stop();
+  assert.equal(chair.firePatches.length,0);
+});
+
+test('a temporary obstacle stops the chair in Swamp coordinates',()=>{
+  const {bout,player}=encounter();
+  bout.enemies.length=0;
+  const chair=createStephenCombat(bout,{x:950,y:950});
+  bout.enemies.push(chair);
+  bout.raisedObstacle={
+    rect:{x:1050,y:900,width:14,height:120},
+    move:()=>assert.fail('The chair should use its swept arena bounds, not the Combat Lab solver'),
+  };
+  chair.changePhase('turbo');
+  for(let i=0;i<60&&chair.phase==='turbo';i++)bout.update(10,player);
+  assert.equal(chair.phase,'repair');
+  assert.equal(chair.armorRemaining,STEPHEN.armorPlates);
+  assert.ok(Math.abs(chair.enemy.x-(1050-STEPHEN.radius))<.01);
+  assert.equal(chair.enemy.y,950);
+});
+
+test('the Lich holds his post and uses only spectral bolts while Stephen is active',()=>{
+  const {actor,bout,player}=encounter();
+  actor.phaseIndex=2;
+  actor.attackIndex=0;
+  const home={x:actor.enemy.x,y:actor.enemy.y};
+  for(let i=0;i<400;i++){
+    bout.update(10,player);
+    assert.ok(!actor.attack||actor.attack.kind==='special');
+    assert.deepEqual({x:actor.enemy.x,y:actor.enemy.y},home);
+  }
+  assert.ok(bout.playerHp<100);
 });
 
 for (const dodge of [false,true]) test('Lich attack release and actual damage, sidestep='+dodge,()=>{

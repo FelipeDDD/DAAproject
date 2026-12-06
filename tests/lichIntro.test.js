@@ -49,6 +49,7 @@ test('the intro runs through the staff delivery and manual before combat', ({moc
     fights++;
   }, {onReveal: () => { revealed = true; }}));
   assert.equal(menu.start(() => assert.fail('duplicate start')), false);
+  assert.equal(menu.skip.hidden, true);
   assert.equal(menu.root.querySelector('button'), menu.next);
   assert.equal(menu.panel.querySelector('button'), undefined);
   assert.equal(menu.body.querySelector('h2').textContent, 'THE LICH LORD!');
@@ -206,6 +207,32 @@ test('the intro runs through the staff delivery and manual before combat', ({moc
   assert.equal(menu.completedLines, null);
   menu.advance();
   assert.equal(fights, 1);
+  assert.equal(menu.introSeen, true);
+});
+
+test('returning viewers can jump to the last line and still confirm the fight', async ({mock}) => {
+  mock.timers.enable({apis: ['setTimeout']});
+  const {menu, scene} = introFixture();
+  let decode, fights = 0;
+  menu.art.decode = () => new Promise(resolve => { decode = resolve; });
+  menu.start(() => fights++);
+  assert.equal(menu.skip.hidden, true);
+  menu.close();
+  menu.introSeen = true;
+  menu.start(() => fights++);
+  assert.equal(menu.skip.hidden, false);
+  menu.skip.events.click();
+  decode();
+  await Promise.resolve();
+  assert.equal(menu.panel.dataset.revealStage, 'accuse');
+  assert.equal(menu.written.textContent, 'ENOUGH TRYING TO UNDERSTAND GERMAN... I SHALL TEST IT DIRECTLY ON YOU!');
+  assert.equal(menu.skip.hidden, true);
+  assert.equal(scene.input.enabled, false);
+  assert.equal(fights, 0);
+  mock.timers.tick(650);
+  menu.advance();
+  assert.equal(fights, 1);
+  assert.equal(scene.input.enabled, true);
 });
 
 test('Escape during the reveal restores input and cancels the queued fight', ({mock}) => {

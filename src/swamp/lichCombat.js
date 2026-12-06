@@ -1,47 +1,91 @@
 import { CombatEnemy } from '../vfx/lab/combatEnemy.js';
 import { toward, boxCenter, playerBox, playerFeetBox, circleTouchesBox } from '../vfx/lab/combatGeometry.js';
 import { LICH_DEATH_MS, LICH_LORD_SCALE, lichClips } from './lichLordArt.js';
+import { insideStephenArena } from './lichStephen.js';
 
 export const LICH_HOME = { x: 1040, y: 890 };
 export const LICH_COMBAT = {
   hp: 160, speed: 54, leash: 180, recoveryMs: 650,
-  phases: [{ hpRatio: .70, cutIn: 'staff-power', summon: 'cat' }],
+  phases: [
+    {hpRatio: .90, cutIn: 'staff-power', summon: 'cat', afterSummon: 'old-tricks', skullPressure: true},
+    {hpRatio: .80, cutIn: 'stephen-charge', summon: 'stephen', spectralReach: 220},
+    {departure: 'stephen', hpFloorRatio: .70},
+  ],
   attack: { reach: 48, offset: 31, radius: 25, damage: 12, prepareMs: 200, releaseFrame: 2 },
   special: { reach: 165, radius: 5, speed: 148, lifetime: 1450, damage: 10, prepareMs: 150, releaseFrame: 3 },
   slam: { reach: 76, radius: 80, damage: 18, prepareMs: 300, releaseFrame: 4 },
 };
 const sequence = ['attack', 'special', 'slam'];
-export const SKULL_FORMATION = { count:5, spacing:70, speed:190, interval:1000, warning:650, radius:5, damage:10 };
-export const skullLaneY=(f,i)=>LICH_HOME.y-25+(i-(f.count-1)/2)*f.spacing;
+export const SKULL_FORMATION = {
+  speed: 190, warning: 650, radius: 5, damage: 10,
+  firstDelay: 1200, repeatDelay: 1500,
+  // Offsets are relative to the start of each wave. Lanes are world Y coordinates.
+  waves: [
+    {at: 0, entries: [{offset: 0, left: [875, 950], right: [890, 985]}]},
+    {at: 1850, entries: [{offset: 0, right: [935]}, {offset: 500, left: [765]}]},
+    {at: 3450, entries: [
+      {offset: 0, left: [835]}, {offset: 150, right: [885]},
+      {offset: 725, right: [950]}, {offset: 850, left: [1045]},
+    ]},
+  ],
+};
+
+const skullSides = [
+  {key: 'left', dir: 1, probeX: 765},
+  {key: 'right', dir: -1, probeX: 1300},
+];
 
 // Probe outwards from the floor between each side wall and its first pillar.
 // The approach from beyond the camera is visual until the skull enters the room.
 class LichCombatant extends CombatEnemy {
   phaseIndex = 0;
   pendingPhase = null;
+  skullDelay = SKULL_FORMATION.firstDelay;
 
   get nextPhase() { return LICH_COMBAT.phases[this.phaseIndex]; }
+  get spectralReach() { return LICH_COMBAT.phases[this.phaseIndex - 1]?.spectralReach; }
 
-  shouldEndEncounter(player, practice) {
-    return !this.bout.playerHp || !this.bout.enemies.includes(this) ||
-      (!practice && dist(player, LICH_HOME) > LICH_COMBAT.leash);
+  get nextPhaseHp() {
+    const ratio = this.nextPhase?.hpRatio;
+    return ratio == null ? null : Math.max(1, Math.floor(this.spec.maxHp * ratio));
   }
 
-  adjustIncomingDamage(damage) {
+  shouldEndEncounter(player, practice) {
+    const inStephenArena=this.nextPhase?.departure==='stephen'&&insideStephenArena(player);
+    return !this.bout.playerHp || !this.bout.enemies.includes(this) ||
+      (!practice && !inStephenArena && dist(player, LICH_HOME) > LICH_COMBAT.leash);
+  }
+
+  adjustIncomingDamage(damage, {periodic} = {}) {
     const next = this.nextPhase;
-    const remaining = this.enemy.hp - damage;
-    if (next && remaining > 0 && remaining <= this.spec.maxHp * next.hpRatio) {
+    if (next?.departure==='stephen') {
+      if (!periodic) this.onWardBlock?.();
+      return 0;
+    }
+    const hp = this.nextPhaseHp;
+    if (hp != null && this.enemy.hp - damage <= hp) {
       this.pendingPhase = next;
       this.combatSuspended = this.bout.suspended = true;
+      return this.enemy.hp - hp;
+    }
+    if (next?.hpFloorRatio != null) {
+      const floor = Math.max(1, Math.floor(this.spec.maxHp * next.hpFloorRatio));
+      return Math.min(damage, Math.max(0, this.enemy.hp-floor));
     }
     return damage;
   }
 
   crossNextThreshold(player) {
-    if (!this.nextPhase || this.finished || this.bout.suspended) return false;
-    const hp = Math.max(1, Math.floor(this.spec.maxHp * this.nextPhase.hpRatio));
-    const damage = Math.max(0, this.enemy.hp - hp);
+    if (this.nextPhaseHp == null || this.finished || this.bout.suspended) return false;
+    const damage = this.enemy.hp - this.nextPhaseHp;
     return this.takeHit(damage, player);
+  }
+
+  acceptStephenImpact() {
+    if (this.nextPhase?.departure !== 'stephen' || this.finished || this.bout.suspended) return false;
+    this.pendingPhase = this.nextPhase;
+    this.combatSuspended = this.bout.suspended = true;
+    return true;
   }
 
   takeHit(damage, player) {
@@ -57,31 +101,55 @@ class LichCombatant extends CombatEnemy {
     this.cooldown = LICH_COMBAT.recoveryMs;
   }
 
+  updateSkullPressure(dt, view) {
+    if (!LICH_COMBAT.phases[this.phaseIndex - 1]?.skullPressure || this.bout.suspended || this.formation) return;
+    this.skullDelay -= dt;
+    if (this.skullDelay <= 0 && this.queueSkulls(SKULL_FORMATION, view)) {
+      this.skullDelay = SKULL_FORMATION.repeatDelay;
+    }
+  }
+
   queueSkulls(settings, view) {
     if(this.finished || this.bout.suspended || this.formation || this.shots.some(s=>s.kind==='skull'))return false;
-    this.formation={...settings,view,age:0,waves:0};
+    // Use the same approach distance on both sides so a paired launch crosses
+    // the centre together, even when the camera is following Felipe off-centre.
+    const distance = Math.max(LICH_HOME.x - 610, 1450 - LICH_HOME.x,
+      LICH_HOME.x - view.left + 24, view.right - LICH_HOME.x + 24);
+    const entries = settings.waves.flatMap(({at, entries}) =>
+      entries.map(({offset, ...lanes}) => ({
+        at: settings.warning + at + offset,
+        lanes: skullSides.flatMap(side => (lanes[side.key] ?? []).map(y => ({
+          ...side, y, start: LICH_HOME.x - side.dir * distance,
+        }))),
+      }))).sort((a, b) => a.at - b.at);
+    this.formation={...settings,entries,age:0,next:0};
     return true;
+  }
+
+  get skullWarnings() {
+    const f = this.formation;
+    if (!f || this.finished) return [];
+    return f.entries.slice(f.next).filter(entry => f.age >= entry.at - f.warning).flatMap(entry => entry.lanes);
   }
 
   advanceFormation(dt) {
     const f=this.formation;
-    if(!f)return false;
+    if(!f)return;
     f.age+=dt;
-    if(f.waves<2 && f.age>=f.warning+f.waves*f.interval){
-      const dir=f.waves===0?1:-1;
-      const start=dir===1?Math.min(610,f.view.left-24):Math.max(1450,f.view.right+24);
-      for(let i=0;i<f.count;i++){
-        const y=skullLaneY(f,i);
-        const inside={x:dir===1?765:1300,y};
+    while (f.entries[f.next]?.at <= f.age) {
+      for (const {dir, probeX, y, start} of f.entries[f.next].lanes) {
+        const inside={x:probeX,y};
         const edge=this.bout.space.trace(inside,{x:start,y},f.radius).point.x;
         const entryX=edge+dir;
         this.shots.push({kind:'skull',special:true,x:start,y,entryX,angle:dir===1?0:Math.PI,
-          speed:f.speed,radius:f.radius,damage:f.damage,elapsed:0,lifetime:(Math.abs(start-(dir===1?1450:610))+24)*1000/f.speed});
+          speed:f.speed,radius:f.radius,damage:f.damage,elapsed:0,
+          lifetime:(Math.abs(start-LICH_HOME.x)+440)*1000/f.speed});
       }
-      f.waves++;
+      f.next++;
     }
-    if(f.waves===2 && !this.shots.some(s=>s.kind==='skull'))this.formation=null;
-    return true;
+    if (f.next === f.entries.length && !this.shots.some(s => s.kind === 'skull')) {
+      this.formation = null;
+    }
   }
 
   updateShot(shot,dt,player) {
@@ -118,12 +186,15 @@ export function lichFrame(actor) {
 
 function updateLich(actor, player, dt) {
   const {enemy} = actor;
+  actor.advanceFormation(dt);
   if (dist(player, LICH_HOME)>LICH_COMBAT.leash) return;
   if (actor.attack) {
     const attack = actor.attack, cfg = LICH_COMBAT[attack.kind], clip = lichClips[attack.kind];
     if (!attack.released && lichFrame(actor)>=cfg.releaseFrame) {
       attack.released = true;
-      if (attack.kind==='special') actor.launchShot(attack.hand,attack.to,{...cfg,kind:'bolt'});
+      if (attack.kind==='special') {
+        actor.launchShot(attack.hand,attack.to,{...cfg,kind:'bolt',visualLift:actor.visualLift??0});
+      }
       else if (attack.kind==='slam') actor.groundImpact('slam',cfg.radius,cfg.damage,player);
       else if (circleTouchesBox(attack.to,cfg.radius,playerFeetBox(player)) && actor.canContact(player))
         actor.bout.hurt(cfg.damage,boxCenter(playerBox(player)));
@@ -134,15 +205,16 @@ function updateLich(actor, player, dt) {
     }
     return;
   }
-  if(actor.advanceFormation(dt)){
-    actor.phase='idle';
-    return;
-  }
   if (actor.cooldown) return;
   const distance=dist(enemy,player);
   actor.direction=facing(player.x-enemy.x,player.y-enemy.y);
-  const kind=sequence[actor.attackIndex], cfg=LICH_COMBAT[kind];
-  if (distance>cfg.reach || !actor.canContact(player)) {
+  const {spectralReach}=actor;
+  const kind=spectralReach?'special':sequence[actor.attackIndex], cfg=LICH_COMBAT[kind];
+  if (distance>(spectralReach??cfg.reach) || !actor.canContact(player)) {
+    if (spectralReach) {
+      actor.phase='idle';
+      return;
+    }
     actor.phase='chase';
     actor.moveGround(actor.terrain.move(enemy,toward(enemy,player,dt*LICH_COMBAT.speed/1000)));
     return;
@@ -154,7 +226,7 @@ function updateLich(actor, player, dt) {
     const [x,y]=releasePixel[actor.direction];
     actor.attack.hand={x:enemy.x+(x-32)*LICH_LORD_SCALE,y:enemy.y+(y-56)*LICH_LORD_SCALE};
   }
-  actor.attackIndex=(actor.attackIndex+1)%sequence.length;
+  if (!spectralReach) actor.attackIndex=(actor.attackIndex+1)%sequence.length;
 }
 
 export function createLichCombat(bout,terrain) {

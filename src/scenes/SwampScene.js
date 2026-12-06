@@ -13,6 +13,8 @@ import { preloadSwampSkills } from '../swamp/SwampCombatCasts.js';
 import { preloadLichLord } from '../swamp/lichLordArt.js';
 import { ForgottenRuinsLich } from '../swamp/ForgottenRuinsLich.js';
 import { preloadFirstSummoning } from '../swamp/LichFirstSummoning.js';
+import { preloadStephenArt } from '../swamp/LichStephenScenes.js';
+import { createRuinsOcclusion } from '../swamp/ruinsOcclusion.js';
 import { preloadSwampCat, createSwampCritterPreviews } from '../swamp/SwampCritterPreview.js';
 import { SWAMP_PLAYER_COMBAT_GEOMETRY,SWAMP_PLAYER_FOOT_RADIUS as FOOT_RADIUS } from '../swamp/mobConfig.js';
 import { bindSwampMovementFocus } from '../swamp/swampCastInput.js';
@@ -82,6 +84,7 @@ export class LargeSwampScene extends SwampScene {
       preloadSwampCat(this);
       preloadBossFinale(this,import.meta.env.BASE_URL);
       preloadFirstSummoning(this,import.meta.env.BASE_URL);
+      preloadStephenArt(this);
       preloadSwampSentry(this,import.meta.env.BASE_URL);
     }
     preloadPassageBarriers(this,import.meta.env.BASE_URL);
@@ -161,10 +164,25 @@ export class LargeSwampScene extends SwampScene {
       select.add(new Option('Prototype optimized','optimized'));
       select.add(new Option('Prototype debug','debug'));
     }
+    let ruinsOcclusion, ruinsVisible;
+    this.syncRuinsOverlay=()=>{
+      const lich=this.ruinsLich;
+      const manual=select.value==='manual';
+      const active=manual&&Boolean(lich?.stephen||lich?.stephenScene);
+      overlay.setVisible(manual&&!active);
+      if (active===ruinsVisible) return;
+      if (active) ruinsOcclusion??=createRuinsOcclusion(this,`${this.mapKey}-image-layer-${background.id}`,overlay);
+      ruinsOcclusion?.setVisible(active);
+      ruinsVisible=active;
+    };
+    this.events.once('shutdown',()=>{
+      ruinsOcclusion?.destroy();
+      this.syncRuinsOverlay=null;
+    });
     select.onchange=()=>{
       const mode=select.value;
       const prototype=mode==='prototype'||mode==='optimized'||mode==='debug';
-      overlay.setVisible(mode==='manual');
+      this.syncRuinsOverlay();
       for(const cut of cutouts){
         cut.setVisible(prototype);
         if(cut.getData('occlusionName')==='pillar')
@@ -279,6 +297,7 @@ export class LargeSwampScene extends SwampScene {
       const previewAvailable=lich.available&&!lich.introducing&&!lich.actor;
       this.critterPreviews?.forEach(preview=>preview.update(delta,previewAvailable));
     }
+    this.syncRuinsOverlay?.();
     this.trailBarrierView.setVisible(!this.swampRun?.trailOpen);
     const closed=this.miniArenaClosed;
     const southVisible=this.southArenaBlocked;
