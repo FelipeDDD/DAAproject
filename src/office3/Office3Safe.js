@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { objectsIn } from '../maps/tiledObjects.js';
+import { resolveRectangleContact } from '../maps/collision.js';
 
 export function safePlacement(source) {
   const note=objectsIn(source,'Notes').find(object=>object.name.toLowerCase()==='cofre');
@@ -22,7 +23,7 @@ export class Office3Safe {
     this.blink=scene.tweens.add({targets:this.led,alpha:{from:.2,to:1},duration:500,yoyo:true,repeat:-1});
     this.blocker=scene.add.rectangle(this.x,m.y+m.height/2,m.width,m.height,0,0);
     scene.physics.add.existing(this.blocker,true);
-    this.collider=scene.physics.add.collider(scene.player,this.blocker);
+    this.collider=scene.physics.add.collider(scene.player,this.blocker,undefined,resolveRectangleContact);
   }
   setOpen(open) {
     if(!this.sprite||this.open===open)return;

@@ -68,27 +68,27 @@
                  "y":0
                 }, 
                 {
-                 "height":66.5,
+                 "height":72.5,
                  "id":5,
                  "name":"office3-desk-top-left",
                  "opacity":1,
                  "rotation":0,
                  "type":"",
                  "visible":true,
-                 "width":133.25,
+                 "width":131.5,
                  "x":27.4166666666667,
                  "y":93.6666666666667
                 }, 
                 {
-                 "height":51,
+                 "height":75.75,
                  "id":7,
                  "name":"office3-desk-top-middle",
                  "opacity":1,
                  "rotation":0,
                  "type":"",
                  "visible":true,
-                 "width":120,
-                 "x":241,
+                 "width":113.5,
+                 "x":244.5,
                  "y":94
                 }, 
                 {
@@ -152,14 +152,14 @@
                  "y":344
                 }, 
                 {
-                 "height":70.5909090909091,
+                 "height":68.5909090909091,
                  "id":13,
                  "name":"office3-desk-lower-left",
                  "opacity":1,
                  "rotation":0,
                  "type":"",
                  "visible":true,
-                 "width":116.75,
+                 "width":115.75,
                  "x":41.25,
                  "y":478
                 }, 
@@ -176,14 +176,14 @@
                  "y":530
                 }, 
                 {
-                 "height":70.9090909090909,
+                 "height":68.4090909090909,
                  "id":15,
                  "name":"office3-desk-lower-middle",
                  "opacity":1,
                  "rotation":0,
                  "type":"",
                  "visible":true,
-                 "width":117.090909090909,
+                 "width":115.090909090909,
                  "x":241.363636363636,
                  "y":478.272727272727
                 }, 
@@ -200,26 +200,26 @@
                  "y":530
                 }, 
                 {
-                 "height":90.1666666666667,
+                 "height":87.6666666666667,
                  "id":17,
                  "name":"office3-desk-bottom-left",
                  "opacity":1,
                  "rotation":0,
                  "type":"",
                  "visible":true,
-                 "width":115.5,
+                 "width":114,
                  "x":42,
                  "y":651.5
                 }, 
                 {
-                 "height":89.1363636363636,
+                 "height":87.1363636363636,
                  "id":18,
                  "name":"office3-desk-bottom-middle",
                  "opacity":1,
                  "rotation":0,
                  "type":"",
                  "visible":true,
-                 "width":117.318181818182,
+                 "width":115.318181818182,
                  "x":241.727272727273,
                  "y":651.363636363636
                 }, 
@@ -393,7 +393,7 @@
                  "y":740
                 }, 
                 {
-                 "height":177.5,
+                 "height":176.875,
                  "id":36,
                  "name":"",
                  "opacity":1,
@@ -402,7 +402,7 @@
                  "visible":true,
                  "width":25.0833333333333,
                  "x":416.5,
-                 "y":403
+                 "y":403.625
                 }, 
                 {
                  "height":74.9375,
@@ -537,15 +537,15 @@
                  "y":287.090909090909
                 }, 
                 {
-                 "height":281.363636363636,
+                 "height":281.590909090909,
                  "id":49,
                  "name":"",
                  "opacity":1,
                  "rotation":0,
                  "type":"",
                  "visible":true,
-                 "width":13.7727272727273,
-                 "x":416.227272727273,
+                 "width":13.5,
+                 "x":416.5,
                  "y":5.5
                 }, 
                 {
@@ -573,7 +573,7 @@
                  "y":111.5
                 }, 
                 {
-                 "height":18,
+                 "height":27.875,
                  "id":52,
                  "name":"",
                  "opacity":1,
@@ -582,7 +582,7 @@
                  "visible":true,
                  "width":33,
                  "x":84,
-                 "y":170.5
+                 "y":160.625
                 }, 
                 {
                  "height":17.9545454545455,

@@ -12,14 +12,16 @@ import { isForgottenRuinsArrival } from '../swamp/runConfig.js';
 import { preloadSwampSkills } from '../swamp/SwampCombatCasts.js';
 import { preloadLichLord } from '../swamp/lichLordArt.js';
 import { ForgottenRuinsLich } from '../swamp/ForgottenRuinsLich.js';
+import { preloadFirstSummoning } from '../swamp/LichFirstSummoning.js';
+import { preloadSwampCat, createSwampCritterPreviews } from '../swamp/SwampCritterPreview.js';
 import { SWAMP_PLAYER_COMBAT_GEOMETRY,SWAMP_PLAYER_FOOT_RADIUS as FOOT_RADIUS } from '../swamp/mobConfig.js';
 import { bindSwampMovementFocus } from '../swamp/swampCastInput.js';
 import { MINI_ARENA_BARRIERS,SOUTH_TRAIL_BARRIER,swampPassageCollision } from '../swamp/passageBarriers.js';
 import { drawPassageBarrier,playBarrierSpores,preloadPassageBarriers } from '../swamp/passageBarrierArt.js';
-import placement from '../../public/assets/maps/swamp-occlusion/placement.json' with {type:'json'};
 
 const COLLISION_COLORS = {rectangle:0xa9ef9a,polygon:0xffcc6b,polyline:0x61d9ff,ellipse:0xa9ef9a};
 const SWAMP_OVERLAY_KEY = 'swamp-v3-large-manual-overlay';
+const SWAMP_OCCLUSION_PLACEMENT_KEY = 'swamp-v3-occlusion-placement';
 
 export class SwampScene extends MapScene {
   constructor(key='swamp',filename='swamp.tmj') { super(key,filename); }
@@ -77,15 +79,27 @@ export class LargeSwampScene extends SwampScene {
       preloadSwampMobs(this);
       preloadSwampSkills(this);
       preloadLichLord(this);
+      preloadSwampCat(this);
       preloadBossFinale(this,import.meta.env.BASE_URL);
+      preloadFirstSummoning(this,import.meta.env.BASE_URL);
       preloadSwampSentry(this,import.meta.env.BASE_URL);
     }
     preloadPassageBarriers(this,import.meta.env.BASE_URL);
     this.load.image(SWAMP_OVERLAY_KEY,import.meta.env.BASE_URL+'assets/maps/swamp-v3-large-background-overlay.png');
-    for(const name of Object.keys(placement)){
-      this.load.image('swamp-cut-'+name,import.meta.env.BASE_URL+'assets/maps/swamp-occlusion/'+name+'.png');
+    const occlusionUrl=import.meta.env.BASE_URL+'assets/maps/swamp-occlusion/';
+    const loadCutouts=placement=>{
+      for(const name of Object.keys(placement)){
+        const key='swamp-cut-'+name;
+        if(!this.textures.exists(key))this.load.image(key,occlusionUrl+name+'.png');
+      }
+    };
+    const placement=this.cache.json.get(SWAMP_OCCLUSION_PLACEMENT_KEY);
+    if(placement)loadCutouts(placement);
+    else{
+      this.load.once(`filecomplete-json-${SWAMP_OCCLUSION_PLACEMENT_KEY}`,(_key,_type,data)=>loadCutouts(data));
+      this.load.json(SWAMP_OCCLUSION_PLACEMENT_KEY,occlusionUrl+'placement.json');
     }
-    this.load.image('swamp-cut-pillar-optimized',import.meta.env.BASE_URL+'assets/maps/swamp-occlusion/pillar-optimized.png');
+    this.load.image('swamp-cut-pillar-optimized',occlusionUrl+'pillar-optimized.png');
   }
 
   create(destination){
@@ -101,10 +115,16 @@ export class LargeSwampScene extends SwampScene {
     this.player.combatGeometry=SWAMP_PLAYER_COMBAT_GEOMETRY;
     const focusListeners=new AbortController();
     this.consumeInteractionPress=bindSwampMovementFocus(this,focusListeners.signal);
+    // Keyup may clear JustDown before the scene's next update.
+    const requestPracticeExit=()=>{
+      if(this.ruinsLich?.practice&&!this.ruinsLich.intro.active)this.practiceExitRequested=true;
+    };
+    this.escapeKey.on('down',requestPracticeExit);
     this.events.on('sleep',this.consumeInteractionPress);
     this.events.on('pause',this.consumeInteractionPress);
     this.events.once('shutdown',()=>{
       focusListeners.abort();
+      this.escapeKey.off('down',requestPracticeExit);
       this.events.off('sleep',this.consumeInteractionPress);
       this.events.off('pause',this.consumeInteractionPress);
     });
@@ -116,6 +136,7 @@ export class LargeSwampScene extends SwampScene {
       .setOrigin(0).setDepth(mapLayerDepth({name:'Overlay'},this.source));
     const outlines=this.add.graphics().setDepth(this.physics.world.bounds.height+2).setVisible(false);
     const cutouts=[];
+    const placement=this.cache.json.get(SWAMP_OCCLUSION_PLACEMENT_KEY)??{};
     const refs=objectsIn(this.source,'OcclusionReferences').map(ref=>[ref.name,ref]);
     for(const ref of objectsIn(this.source,'Collision')){
       const name=propertiesOf(ref).occlusionMask;
@@ -187,8 +208,12 @@ export class LargeSwampScene extends SwampScene {
       this.swampRun??=new SwampRunController(this,arrival);
       this.swampMobs.editor.advanced.append(this.swampOcclusionControl);
       this.ruinsLich??=new ForgottenRuinsLich(this,this.swampMobs.editor.advanced);
+      this.critterPreviews??=createSwampCritterPreviews(this,this.ruinsLich.controls);
+      if(arrival?.lichPracticePhase)this.ruinsLich.startPracticePhase(arrival.lichPracticePhase);
     };
     const stop=()=>{
+      this.critterPreviews?.forEach(preview=>preview.destroy());
+      this.critterPreviews=null;
       this.ruinsLich?.destroy();
       this.ruinsLich=null;
       this.swampRun?.destroy();
@@ -230,7 +255,9 @@ export class LargeSwampScene extends SwampScene {
   update(time,delta){
     const interactionPress=this.consumeInteractionPress();
     const lich=this.ruinsLich;
-    if(lich?.practice&&!lich.intro.active&&Phaser.Input.Keyboard.JustDown(this.escapeKey)){
+    const practiceExit=this.practiceExitRequested;
+    this.practiceExitRequested=false;
+    if(practiceExit&&lich?.practice&&!lich.intro.active){
       lich.leavePractice();
       return;
     }
@@ -248,7 +275,9 @@ export class LargeSwampScene extends SwampScene {
     this.swampRun?.update(delta);
     if(lich){
       lich.setAvailable(lich.available);
-      lich.updateCombat();
+      lich.updateCombat(delta);
+      const previewAvailable=lich.available&&!lich.introducing&&!lich.actor;
+      this.critterPreviews?.forEach(preview=>preview.update(delta,previewAvailable));
     }
     this.trailBarrierView.setVisible(!this.swampRun?.trailOpen);
     const closed=this.miniArenaClosed;

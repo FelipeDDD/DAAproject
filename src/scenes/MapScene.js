@@ -32,6 +32,7 @@ import { WardrobeController } from '../WardrobeController.js';
 import { defaultCharacterPalette,updateCharacterRecolorTexture } from '../art/characterRecolor.js';
 import { normalizeBossProgress } from '../boss/BossRewards.js';
 import { BossDevTools,shouldShowBossDevTools } from '../boss/BossDevTools.js';
+import { LichDevTools,supportsLichDevTools } from '../swamp/LichDevTools.js';
 import { InventoryHotbar } from '../inventory/InventoryHotbar.js';
 import { CharacterItemController } from '../inventory/CharacterItemController.js';
 import { CHARACTER_ITEM_IDS } from '../inventory/characterItems.js';
@@ -130,6 +131,7 @@ export class MapScene extends Phaser.Scene {
       this.hint.hidden=true;
       this.terminalPrompt?.setVisible(false);
       this.devTools?.destroy();this.devTools=null;
+      this.lichDevTools?.destroy();this.lichDevTools=null;
       this.pvpLobbyButton?.destroy();this.pvpLobbyButton=null;
       this.inventoryHotbar?.destroy();this.inventoryHotbar=null;
       this.characterItems?.destroy();this.characterItems=null;
@@ -191,6 +193,9 @@ export class MapScene extends Phaser.Scene {
       this.devTools?.destroy();
       this.devTools=shouldShowBossDevTools(import.meta.env)&&hasProfileSession(this.presence)
         ?new BossDevTools(this,this.presence):null;
+      this.lichDevTools?.destroy();
+      this.lichDevTools=import.meta.env.DEV&&supportsLichDevTools(import.meta.env,this.mapKey)
+        ?new LichDevTools(this,destination):null;
       this.pvpLobbyButton?.destroy();
       this.pvpLobbyButton=new PvpLobbyButton(this,{env:import.meta.env});
       this.doorSync?.close();

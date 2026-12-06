@@ -4,10 +4,18 @@ import { LichAttackEffects } from './LichAttackEffects.js';
 import { LichIntro } from './LichIntro.js';
 import { TargetReactions } from '../vfx/lab/targetReactions.js';
 import { CombatBout } from '../vfx/lab/CombatBout.js';
+import { LichFirstSummoning } from './LichFirstSummoning.js';
+import { LichCatSummoning } from './LichCatSummoning.js';
+import { LichArenaCat } from './LichArenaCat.js';
+import { LICH_CUT_INS, LichPhaseCutIn } from './LichPhaseCutIn.js';
+import { createLichMiniSlime } from './lichMiniSlime.js';
+import { swampMiniSlimeFrame } from './SwampCritterPreview.js';
+import { SheetSequence } from '../vfx/lab/SheetSequence.js';
 import './lichIntro.css';
 
 const phaseShift = 'lich_lord_phase2_phase_shift_down';
 const playerMark = {x: 920, y: 970};
+const devDamage = 10;
 
 export class ForgottenRuinsLich {
   constructor(scene, editorControls) {
@@ -15,7 +23,7 @@ export class ForgottenRuinsLich {
     this.intro = new LichIntro({scene});
     this.cancelIntro = () => {
       if(this.practice)this.leavePractice({resume:false});
-      else this.intro.close({restoreFocus:false});
+      else this.clearEncounter();
     };
     scene.events.on('pause', this.cancelIntro);
     this.sprite = createLichLordSprite(scene, LICH_HOME.x, LICH_HOME.y).setVisible(false);
@@ -36,7 +44,15 @@ export class ForgottenRuinsLich {
     this.transform = this.addButton('Transform to phase 2', () => this.sprite.play(phaseShift));
     this.addButton('Reset to phase 1', () => this.reset());
     this.previewButtons = [...this.controls.querySelectorAll('button')];
-    this.fight = this.addButton('Start combat test', () => this.actor ? this.endFight() : this.startFight());
+    this.fight = this.addButton('Start combat test', () =>
+      this.actor || this.summoning ? this.endFight() : this.startFight());
+    this.phaseArt = new Map(Object.entries(LICH_CUT_INS).map(([id, {beats}]) =>
+      [id, beats.map(({art, alt}) => {
+        const image = document.createElement('img');
+        image.src = this.intro.baseUrl + 'assets/lich/' + art;
+        image.alt = alt;
+        return image;
+      })]));
     this.skulls={...SKULL_FORMATION};
     for(const [key,label,min,max,step] of [
       ['count','Skulls per side',1,5,1],['spacing','Lane spacing (px)',66,74,2],
@@ -78,6 +94,64 @@ export class ForgottenRuinsLich {
     return Boolean(this.practice||(run?.trailOpen&&run.run.canEnterRuins));
   }
 
+  get introducing() {
+    return this.intro.active || Boolean(this.summoning || this.actor?.pendingPhase);
+  }
+
+  get canHitBoss() { return Boolean(this.actor && !this.actor.finished && !this.introducing); }
+
+  nextPhase() {
+    return this.canHitBoss && this.actor.crossNextThreshold(this.scene.player);
+  }
+
+  damageBoss() {
+    return this.canHitBoss && this.actor.takeHit(devDamage, this.scene.player);
+  }
+
+  skipScene() {
+    if (this.intro.active) return this.intro.complete();
+    if (this.summoning) {
+      this.finishSummoning();
+      return true;
+    }
+    if (this.phaseSummoning) {
+      this.finishPhase();
+      return true;
+    }
+    if (!this.actor?.pendingPhase) return false;
+    if (!this.cutIn) this.startPhaseCutIn();
+    this.stagePhase();
+    this.finishPhaseCutIn();
+    return true;
+  }
+
+  startPracticePhase(phase) {
+    if (!import.meta.env.DEV || (phase !== 1 && phase !== 2)) return false;
+    const run = this.scene.swampRun;
+    // Keep an unclaimed reward pending while the separate practice bout runs.
+    if (run.choices.active && run.choices.step === run.run.pendingChoice &&
+      !run.choices.restart && !run.choices.portalActions) run.choices.close({restoreFocus:false});
+    if (!this.practice && !this.teleportForPractice()) {
+      run.openPendingChoice();
+      return false;
+    }
+    this.clearEncounter();
+    this.practice.bout.reset([]);
+    this.practice.reactions.clear();
+    run.casts.reset();
+    run.placeAt(playerMark);
+    this.scene.gameHud?.setHealth(this.practice.bout.playerHp,run.run.config.maxHp);
+    if (phase === 1) {
+      this.stageReveal();
+      this.startSummoning();
+    } else {
+      this.beginCombat();
+      this.actor.crossNextThreshold(this.scene.player);
+    }
+    run.updateSkillHud();
+    return true;
+  }
+
   teleportForPractice() {
     if(!import.meta.env.DEV)return false;
     const {scene}=this;
@@ -90,8 +164,9 @@ export class ForgottenRuinsLich {
     if(!run.terrain.clear(feet)||!run.terrain.sees(feet,LICH_HOME))return false;
 
     const reactions=new TargetReactions(scene,run.reactions.nearest);
-    const bout=new CombatBout((victim,amount,point,{critical})=>{
-      reactions.hit(victim==='player'?player:this.sprite,critical,point,amount);
+    const bout=new CombatBout((victim,amount,point,{actor,critical})=>{
+      const sprite=victim==='player'?player:this.reactionSprite(actor);
+      if(sprite)reactions.hit(sprite,critical,point,amount);
     },Math.random,Math.random,{space:run.bout.space,continuous:true});
     bout.reset([]);
     // The fallback attack is supplied to the test runner only.
@@ -120,9 +195,8 @@ export class ForgottenRuinsLich {
   leavePractice({resume=true}={}) {
     const practice=this.practice;
     if(!practice)return;
+    this.clearEncounter();
     this.practice=null;
-    this.intro.close({restoreFocus:resume});
-    this.endFight();
     this.cameraReturn?.stop();
     const {player,swampRun:run,swampMobs:{editor}}=this.scene;
     run.casts.endPractice();
@@ -159,12 +233,8 @@ export class ForgottenRuinsLich {
       this.fight.textContent = 'Approach the Lich to start';
       return;
     }
-    if (this.actor || this.intro.active) return;
-    if (this.intro.start(() => {
-      this.finishReveal(true);
-      this.beginCombat();
-      afterStart?.();
-    }, {
+    if (this.actor || this.introducing) return;
+    if (this.intro.start(() => this.startSummoning(afterStart), {
       onReveal: () => this.stageReveal(),
       onCancel: () => {
         this.finishReveal(false);
@@ -174,6 +244,32 @@ export class ForgottenRuinsLich {
       this.scene.player.setFacing(this.scene.player.facing,false);
       this.scene.swampMobs?.editor.setOpen(false);
     }
+  }
+
+  startSummoning(afterStart) {
+    this.summoning = new LichFirstSummoning(this.scene, this.sprite, this.intro.reducedMotion);
+    this.afterSummoning = afterStart;
+    this.fight.textContent = 'Cancel summoning';
+    for (const button of this.previewButtons) button.disabled = true;
+  }
+
+  finishSummoning() {
+    const afterStart = this.afterSummoning;
+    const slimeSprite = this.summoning.takeSlime();
+    this.summoning.destroy();
+    this.summoning = this.afterSummoning = null;
+    this.finishReveal(true);
+    this.beginCombat(slimeSprite);
+    afterStart?.();
+  }
+
+  cancelSummoning() {
+    if (!this.summoning) return;
+    this.summoning.destroy();
+    this.summoning = this.afterSummoning = null;
+    this.fight.textContent = 'Start combat test';
+    for (const button of this.previewButtons) button.disabled = false;
+    this.finishReveal(false);
   }
 
   stageReveal() {
@@ -216,7 +312,7 @@ export class ForgottenRuinsLich {
     }
   }
 
-  beginCombat() {
+  beginCombat(slimeSprite) {
     const run = this.scene.swampRun;
     const bout=this.practice?.bout??run.bout;
     if(this.practice)bout.started=true;
@@ -224,10 +320,131 @@ export class ForgottenRuinsLich {
     this.actor = createLichCombat(bout,run.terrain);
     if (this.distanceFromArena()>LICH_COMBAT.attack.reach) this.actor.attackIndex=1;
     bout.enemies.push(this.actor);
+    if (slimeSprite) {
+      const actor = createLichMiniSlime(bout, run.terrain, {x: slimeSprite.x, y: slimeSprite.y});
+      this.miniSlime = {actor, sprite: slimeSprite};
+      bout.enemies.push(actor);
+    }
     this.effects = new LichAttackEffects(this.scene);
     this.actor.onShotImpact=(point,depth)=>this.effects.impact(point,depth);
     for (const button of this.previewButtons) button.disabled = true;
     this.fight.textContent = 'End combat test';
+  }
+
+  reactionSprite(actor) {
+    if (!actor) return null;
+    if (actor === this.actor) return this.sprite;
+    return actor === this.miniSlime?.actor ? this.miniSlime.sprite : null;
+  }
+
+  removeMiniSlime({dissolve = false} = {}) {
+    if (!this.miniSlime) return;
+    const {actor, sprite} = this.miniSlime;
+    const {bout, enemy} = actor;
+    if (dissolve && enemy.hp) {
+      this.slimeDeparture = new SheetSequence(this.scene, [
+        {sheet: 'pfx-spawn', at: 0, ms: 460, scale: .32, tint: 0xc892ff, fade: true},
+        {sheet: 'spark', at: 0, ms: 260, scale: .25, tint: 0xbaf4ff, fade: true},
+      ], enemy, this.sprite, 1);
+    }
+    actor.stop();
+    bout.enemies = bout.enemies.filter(enemy => enemy !== actor);
+    (this.practice?.reactions ?? this.scene.swampRun.reactions).clearStatuses(sprite);
+    sprite.destroy();
+    this.miniSlime = null;
+  }
+
+  updateMiniSlime() {
+    if (!this.miniSlime) return;
+    const {actor, sprite} = this.miniSlime;
+    const {enemy} = actor;
+    if (!enemy.hp && actor.elapsed >= actor.deathMs) {
+      this.removeMiniSlime();
+      return;
+    }
+    sprite.setPosition(enemy.x, enemy.y).setDepth(enemy.y);
+    sprite.setFrame(swampMiniSlimeFrame(enemy.poseMs)).setAlpha(enemy.hp ? 1 : 1 - actor.elapsed / actor.deathMs);
+  }
+
+  startPhaseCutIn() {
+    const {actor, scene} = this;
+    const {cutIn} = actor.pendingPhase;
+    const {player, swampRun} = scene;
+    player.setVelocity(0, 0).setFacing(player.facing, false);
+    swampRun.casts.interrupt();
+    actor.stop();
+    actor.stunMs = 0;
+    actor.burning = null;
+    (this.practice?.reactions ?? swampRun.reactions).clear(this.sprite);
+    this.effects.draw(actor, null, player);
+    this.removeMiniSlime({dissolve: true});
+    this.cutIn = new LichPhaseCutIn(scene.game.canvas.parentElement, LICH_CUT_INS[cutIn],
+      this.phaseArt.get(cutIn), this.intro.reducedMotion);
+    this.phaseAlpha = {player: player.alpha, lich: this.sprite.alpha};
+    this.play('idle_' + actor.direction);
+    this.formationButton.disabled = true;
+  }
+
+  updatePhaseCutIn(delta) {
+    const {cutIn, scene} = this;
+    const {player, cameras} = scene;
+    const {veil, done} = cutIn.update(delta);
+    this.slimeDeparture?.update(cutIn.age);
+    player.setAlpha(this.phaseAlpha.player * (1 - veil));
+    this.sprite.setAlpha(this.phaseAlpha.lich * (1 - veil));
+    if (cutIn.age >= cutIn.config.repositionAt) this.stagePhase();
+    if (this.phaseCamera) {
+      const {fromX, fromY, to} = this.phaseCamera;
+      const t = Math.min(1, (cutIn.age - cutIn.config.repositionAt) / 600);
+      const ease = 1 - (1 - t) ** 2;
+      cameras.main.setFollowOffset(fromX + (to.x - fromX) * ease, fromY + (to.y - fromY) * ease);
+    }
+    player.updateCombatHudPosition();
+    if (done) this.finishPhaseCutIn();
+  }
+
+  stagePhase() {
+    if (this.phaseCamera) return;
+    const {player, cameras} = this.scene;
+    const {x, y} = player;
+    Object.assign(this.actor.enemy, LICH_HOME);
+    this.sprite.setPosition(LICH_HOME.x, LICH_HOME.y).setDepth(LICH_HOME.y);
+    this.stageReveal();
+    this.actor.direction = player.x < this.sprite.x ? 'left' : 'right';
+    this.phaseCamera = {
+      fromX: this.staging.follow.x + player.x - x, fromY: this.staging.follow.y + player.y - y,
+      to: cameras.main.followOffset.clone(),
+    };
+  }
+
+  finishPhaseCutIn() {
+    const {to} = this.phaseCamera;
+    this.scene.cameras.main.setFollowOffset(to.x, to.y);
+    this.clearPhaseCutIn();
+    if (this.actor.pendingPhase.summon === 'cat') {
+      this.phaseSummoning = new LichCatSummoning(this.scene, this.sprite, this.intro.reducedMotion);
+    } else this.finishPhase();
+  }
+
+  finishPhase() {
+    if (this.phaseSummoning) {
+      const sprite = this.phaseSummoning.takeCat();
+      if (sprite) this.cat = new LichArenaCat(sprite, this.scene.swampRun.terrain);
+      this.phaseSummoning.destroy();
+      this.phaseSummoning = null;
+    }
+    this.finishReveal(true);
+    this.actor.finishPhase();
+    this.scene.swampRun.updateSkillHud();
+  }
+
+  clearPhaseCutIn() {
+    if (!this.cutIn) return;
+    this.cutIn.destroy();
+    this.slimeDeparture?.destroy();
+    this.scene.player.setAlpha(this.phaseAlpha.player);
+    this.sprite.setAlpha(this.phaseAlpha.lich);
+    this.cutIn = this.slimeDeparture = this.phaseAlpha = this.phaseCamera = null;
   }
 
   distanceFromArena() {
@@ -236,12 +453,22 @@ export class ForgottenRuinsLich {
   }
 
   endFight() {
-    if(this.practice){
-      this.leavePractice();
-      return;
-    }
+    if(this.practice)this.leavePractice();
+    else this.clearEncounter();
+  }
+
+  clearEncounter() {
+    this.intro.close({restoreFocus:false,notifyCancel:false});
+    this.cancelSummoning();
+    this.clearPhaseCutIn();
+    this.phaseSummoning?.destroy();
+    this.cat?.destroy();
+    this.phaseSummoning = this.cat = null;
+    this.finishReveal(false);
     if (!this.actor) return;
     const {bout}=this.actor;
+    bout.suspended=false;
+    this.removeMiniSlime();
     bout.enemies=bout.enemies.filter(actor=>actor!==this.actor);
     if(bout===this.scene.swampRun?.bout)this.scene.swampRun.reactions.clear(this.sprite);
     this.actor.stop();
@@ -255,16 +482,31 @@ export class ForgottenRuinsLich {
     this.reset();
   }
 
-  updateCombat() {
+  updateCombat(delta) {
     if (this.staging) {
       this.scene.player.updateCombatHudPosition();
     }
+    if (this.summoning) {
+      if (this.summoning.update(delta)) this.finishSummoning();
+      return;
+    }
     const a=this.actor;
     if (!a) return;
-    if (!a.bout.playerHp || !a.bout.enemies.includes(a) || this.distanceFromArena()>LICH_COMBAT.leash) {
+    if (a.shouldEndEncounter(this.scene.player, Boolean(this.practice))) {
       this.endFight();
       return;
     }
+    if (a.pendingPhase) {
+      if (this.phaseSummoning) {
+        if (this.phaseSummoning.update(delta)) this.finishPhase();
+      } else {
+        if (!this.cutIn) this.startPhaseCutIn();
+        this.updatePhaseCutIn(delta);
+      }
+      return;
+    }
+    this.updateMiniSlime();
+    this.cat?.update(delta);
     const {enemy,attack}=a;
     this.formationButton.disabled=Boolean(a.formation)||!enemy.hp;
     this.sprite.setPosition(enemy.x,enemy.y).setDepth(enemy.y);
@@ -304,7 +546,7 @@ export class ForgottenRuinsLich {
     this.controls.hidden = !available;
     this.sprite.setVisible(available);
     if (available) this.reset();
-    else { this.intro.close(); this.endFight(); this.sprite.stop(); }
+    else { this.endFight(); this.sprite.stop(); }
   }
 
   destroy() {

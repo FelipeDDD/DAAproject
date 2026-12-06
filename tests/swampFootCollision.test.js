@@ -90,7 +90,9 @@ test('the default MapScene path still creates legacy Arcade rectangles and appli
   });
   assert.equal(scene.createMapCollision(map),group);
   assert.deepEqual(zones,[[10,20,30,40,0],[80,20,30,40,0]]);
-  assert.deepEqual(pairs,[[scene.player,group]]);
+  assert.equal(pairs.length,1);
+  assert.deepEqual(pairs[0].slice(0,2),[scene.player,group]);
+  assert.equal(typeof pairs[0][3],'function');
   zones.length=0;
   scene.collisionOptions=()=>({excludeNames:['gate']});
   scene.createMapCollision(map);

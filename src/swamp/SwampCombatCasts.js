@@ -68,6 +68,12 @@ export class SwampCombatCasts {
     this.clearViews();
   }
 
+  interrupt(){
+    this.runner.bout.parry=null;
+    this.runner.interrupt();
+    this.clearViews();
+  }
+
   clearViews(){
     for(const view of this.views.values())view.destroy();
     this.views.clear();

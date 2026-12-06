@@ -5,6 +5,7 @@ import { LICH_DEATH_MS, LICH_LORD_SCALE, lichClips } from './lichLordArt.js';
 export const LICH_HOME = { x: 1040, y: 890 };
 export const LICH_COMBAT = {
   hp: 160, speed: 54, leash: 180, recoveryMs: 650,
+  phases: [{ hpRatio: .70, cutIn: 'staff-power', summon: 'cat' }],
   attack: { reach: 48, offset: 31, radius: 25, damage: 12, prepareMs: 200, releaseFrame: 2 },
   special: { reach: 165, radius: 5, speed: 148, lifetime: 1450, damage: 10, prepareMs: 150, releaseFrame: 3 },
   slam: { reach: 76, radius: 80, damage: 18, prepareMs: 300, releaseFrame: 4 },
@@ -16,8 +17,48 @@ export const skullLaneY=(f,i)=>LICH_HOME.y-25+(i-(f.count-1)/2)*f.spacing;
 // Probe outwards from the floor between each side wall and its first pillar.
 // The approach from beyond the camera is visual until the skull enters the room.
 class LichCombatant extends CombatEnemy {
+  phaseIndex = 0;
+  pendingPhase = null;
+
+  get nextPhase() { return LICH_COMBAT.phases[this.phaseIndex]; }
+
+  shouldEndEncounter(player, practice) {
+    return !this.bout.playerHp || !this.bout.enemies.includes(this) ||
+      (!practice && dist(player, LICH_HOME) > LICH_COMBAT.leash);
+  }
+
+  adjustIncomingDamage(damage) {
+    const next = this.nextPhase;
+    const remaining = this.enemy.hp - damage;
+    if (next && remaining > 0 && remaining <= this.spec.maxHp * next.hpRatio) {
+      this.pendingPhase = next;
+      this.combatSuspended = this.bout.suspended = true;
+    }
+    return damage;
+  }
+
+  crossNextThreshold(player) {
+    if (!this.nextPhase || this.finished || this.bout.suspended) return false;
+    const hp = Math.max(1, Math.floor(this.spec.maxHp * this.nextPhase.hpRatio));
+    const damage = Math.max(0, this.enemy.hp - hp);
+    return this.takeHit(damage, player);
+  }
+
+  takeHit(damage, player) {
+    return this.bout.hitEnemy({damage}, this, boxCenter(this.spec.box(this.enemy)), player) > 0;
+  }
+
+  finishPhase() {
+    if (!this.pendingPhase) return;
+    this.phaseIndex++;
+    this.pendingPhase = null;
+    this.combatSuspended = this.bout.suspended = false;
+    this.recover();
+    this.cooldown = LICH_COMBAT.recoveryMs;
+  }
+
   queueSkulls(settings, view) {
-    if(this.finished || this.formation || this.shots.some(s=>s.kind==='skull'))return false;
+    if(this.finished || this.bout.suspended || this.formation || this.shots.some(s=>s.kind==='skull'))return false;
     this.formation={...settings,view,age:0,waves:0};
     return true;
   }

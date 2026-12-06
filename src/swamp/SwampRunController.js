@@ -42,7 +42,7 @@ export class SwampRunController {
     this.createControls();
   }
 
-  get blocking(){return this.choices.active||!this.bout.playerHp||this.miniBoss.introducing||Boolean(this.scene.ruinsLich?.intro.active);}
+  get blocking(){return this.choices.active||!this.bout.playerHp||this.miniBoss.introducing||Boolean(this.scene.ruinsLich?.introducing);}
   get trailOpen(){
     return this.run.ruinsUnlocked&&(!this.finale?.coverTrail||this.finale.elapsed>=TRAIL_CLEAR_MS);
   }
@@ -155,7 +155,7 @@ export class SwampRunController {
   }
 
   update(dt){
-    if(this.scene.ruinsLich?.intro.active)return;
+    if(this.scene.ruinsLich?.introducing)return;
     const elapsed=Math.min(dt,50);
     const practice=this.lichPractice;
     if(practice){
@@ -340,8 +340,9 @@ export class SwampRunController {
   }
 
   onHit(victim,amount,point,{actor,critical,status}){
-    if(actor && actor===this.scene.ruinsLich?.actor){
-      this.reactions.hit(this.scene.ruinsLich.sprite,critical,point,amount);
+    const lichSprite=this.scene.ruinsLich?.reactionSprite(actor);
+    if(lichSprite){
+      this.reactions.hit(lichSprite,critical,point,amount);
       return;
     }
     const sprite=actor?this.mobs.entries.find(entry=>entry.mob===actor)?.sprite:this.scene.player;
@@ -389,6 +390,7 @@ export class SwampRunController {
   }
 
   restart(){
+    this.scene.ruinsLich?.cancelIntro();
     this.devBossAttempt=this.deathRespawn=null;
     this.run.restart();
     saveSwampRun(this.run,{restart:true});

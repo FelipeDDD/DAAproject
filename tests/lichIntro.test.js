@@ -16,7 +16,24 @@ function leaveIllustratedCard(menu, lineCount = 2) {
   }
 }
 
-test('the intro runs through the wall and union reveals before combat', () => {
+test('skipping the intro during its fade hands input to the summon once', () => {
+  const {menu, scene} = introFixture();
+  let revealed = 0, finished = 0, cancelled = 0;
+  menu.root.animate = () => ({cancel() {}});
+  menu.start(() => {
+    assert.equal(scene.input.enabled, true);
+    finished++;
+  }, {onReveal: () => revealed++, onCancel: () => cancelled++});
+  menu.reveal();
+  const previousFade = menu.motion;
+  assert.equal(menu.complete(), true);
+  assert.equal(menu.complete(), false);
+  previousFade.onfinish();
+  assert.deepEqual({revealed, finished, cancelled}, {revealed: 1, finished: 1, cancelled: 0});
+});
+
+test('the intro runs through the staff delivery and manual before combat', ({mock}) => {
+  mock.timers.enable({apis: ['setTimeout']});
   const {menu, scene, doc} = introFixture();
   let fights = 0;
   let revealed = false;
@@ -50,7 +67,7 @@ test('the intro runs through the wall and union reveals before combat', () => {
   assert.equal(menu.written.textContent, 'I AM THE UNCHALLENGED MASTER OF ETERNAL DARKNESS!');
   menu.next.events.click();
   menu.next.events.click();
-  assert.equal(menu.written.textContent, 'I AM THE ONE BEFORE WHOM EVEN DEATH MUST KNEEL!');
+  assert.equal(menu.written.textContent, 'THE ONE BEFORE WHOM EVEN DEATH MUST KNEEL!');
   assert.equal(revealed, false);
   menu.next.events.click();
   assert.equal(menu.index, 2);
@@ -112,6 +129,73 @@ test('the intro runs through the wall and union reveals before combat', () => {
   assert.match(menu.body.querySelector('img').src, /lich-army\.webp$/);
   assert.match(menu.unionPortrait.src, /lich-union\.webp$/);
   leaveIllustratedCard(menu, 3);
+  assert.equal(menu.panel.dataset.cardReveal, 'beast');
+  leaveIllustratedCard(menu, 4);
+  leaveIllustratedCard(menu, 1);
+  assert.equal(menu.panel.dataset.cardReveal, 'realms');
+  const boardGame = menu.body.querySelector('img');
+  assert.match(boardGame.src, /lich-seven-realms\.png$/);
+  assert.equal(menu.panel.dataset.revealStage, 'conqueror');
+  leaveIllustratedCard(menu, 1);
+  assert.equal(menu.panel.dataset.revealStage, 'board');
+  assert.equal(menu.completedLines, null);
+  menu.advance();
+  assert.equal(menu.written.textContent, 'NOT A SINGLE OPPONENT COULD DEFEAT ME!');
+  menu.advance();
+  mock.timers.tick(649);
+  menu.advance();
+  assert.equal(menu.panel.dataset.revealStage, 'board');
+  mock.timers.tick(1);
+  menu.advance();
+  assert.equal(menu.panel.dataset.revealStage, 'reveal');
+  assert.equal(menu.body.querySelector('img'), boardGame);
+  assert.equal(menu.written.textContent, '');
+  mock.timers.tick(1449);
+  menu.advance();
+  assert.equal(menu.written.textContent, '');
+  mock.timers.tick(1);
+  assert.equal(menu.written.textContent, '.');
+  leaveIllustratedCard(menu, 1);
+  assert.equal(menu.panel.dataset.cardReveal, 'delivery');
+  const delivery = menu.body.querySelector('img');
+  assert.match(delivery.src, /lich-staff-delivery\.png$/);
+  assert.equal(menu.panel.dataset.revealStage, 'paperwork');
+  leaveIllustratedCard(menu, 1);
+  assert.equal(menu.panel.dataset.revealStage, 'staff');
+  assert.equal(menu.body.querySelector('img'), delivery);
+  leaveIllustratedCard(menu, 1);
+  assert.equal(menu.panel.dataset.cardReveal, 'manual');
+  assert.match(menu.body.querySelector('img').src, /lich-german-manual\.png$/);
+  leaveIllustratedCard(menu, 1);
+  assert.equal(menu.panel.dataset.revealStage, 'manual');
+  assert.equal(menu.completedLines.textContent ?? '', '');
+  mock.timers.tick(430);
+  const complaint = 'I SPEAK SIX DEAD LANGUAGES...';
+  for (let i = 1; i < complaint.length; i++) mock.timers.tick(30);
+  assert.equal(menu.written.textContent, complaint);
+  mock.timers.tick(519);
+  assert.equal(menu.written.textContent, complaint);
+  mock.timers.tick(1);
+  assert.equal(menu.written.textContent, complaint + ' ');
+  leaveIllustratedCard(menu, 1);
+  assert.equal(menu.panel.dataset.revealStage, 'threat');
+  assert.equal(menu.completedLines.textContent, "I SPEAK SIX DEAD LANGUAGES... YET AFTER 817 YEARS, I STILL CAN'T READ GERMAN!");
+  menu.advance();
+  mock.timers.tick(999);
+  assert.equal(menu.written.textContent, '');
+  mock.timers.tick(1);
+  const threat = 'ENOUGH TRYING TO UNDERSTAND GERMAN... I SHALL TEST IT DIRECTLY ON Y';
+  for (let i = 1; i < threat.length; i++) mock.timers.tick(30);
+  assert.equal(menu.written.textContent, threat);
+  assert.equal(menu.panel.dataset.revealStage, 'accuse');
+  mock.timers.tick(30);
+  mock.timers.tick(30);
+  mock.timers.tick(30);
+  assert.match(menu.written.textContent, /YOU!$/);
+  menu.advance();
+  assert.equal(revealed, false);
+  mock.timers.tick(650);
+  menu.advance();
   assert.ok(revealed && menu.active && !scene.input.enabled);
   menu.advance();
   assert.equal(fights, 0);
@@ -124,7 +208,8 @@ test('the intro runs through the wall and union reveals before combat', () => {
   assert.equal(fights, 1);
 });
 
-test('Escape during the reveal restores input and cancels the queued fight', () => {
+test('Escape during the reveal restores input and cancels the queued fight', ({mock}) => {
+  mock.timers.enable({apis: ['setTimeout']});
   const {menu, scene} = introFixture();
   let cancelled = 0;
   menu.win.matchMedia = () => ({matches: true});
@@ -143,6 +228,18 @@ test('Escape during the reveal restores input and cancels the queued fight', () 
   leaveIllustratedCard(menu);
   leaveIllustratedCard(menu, 3);
   leaveIllustratedCard(menu, 3);
+  leaveIllustratedCard(menu, 4);
+  menu.advance();
+  menu.advance(); // Conqueror → board.
+  mock.timers.tick(650);
+  menu.advance(); // Pull back to the full illustration.
+  mock.timers.tick(650);
+  menu.advance();
+  leaveIllustratedCard(menu, 2);
+  leaveIllustratedCard(menu, 2);
+  mock.timers.tick(200);
+  mock.timers.tick(650);
+  menu.advance();
   const reveal = menu.motion;
   menu.handleKey({key: 'Escape', type: 'keydown', preventDefault(){}, stopImmediatePropagation(){}});
   assert.ok(reveal.cancelled && scene.input.enabled);
@@ -150,7 +247,46 @@ test('Escape during the reveal restores input and cancels the queued fight', () 
   assert.equal(cancelled, 1);
 });
 
-test('the army discharges when the second line finishes, then pauses typing during the union transition', ({mock}) => {
+test('the beast progresses through five shots using one image and reveals the cat with its caption', ({mock}) => {
+  mock.timers.enable({apis: ['setTimeout']});
+  const {menu} = introFixture();
+  menu.start(() => assert.fail('cancelled fight started'));
+  menu.advance();
+  for (const lines of [2, 2, 2, 2, 3, 3]) leaveIllustratedCard(menu, lines);
+  const art = menu.body.querySelector('img');
+  assert.match(art.src, /lich-fearsome-beast\.png$/);
+  assert.equal(menu.cardLightningTimer, null);
+  mock.timers.tick(500);
+  assert.equal(menu.written.textContent, 'I');
+  mock.timers.tick(54);
+  assert.equal(menu.written.textContent, 'I');
+  mock.timers.tick(1);
+  assert.equal(menu.written.textContent, 'I ');
+  assert.equal(menu.panel.dataset.revealStage, 'shadow');
+  for (const stage of ['terror', 'lich', 'threat']) {
+    menu.advance(); // Finish the current line before Continue can change the shot.
+    menu.advance();
+    assert.equal(menu.panel.dataset.revealStage, stage);
+    assert.equal(menu.body.querySelector('img'), art);
+    assert.equal(menu.written.textContent, '');
+    assert.equal(menu.completedLines, null);
+  }
+  menu.advance(); // Complete the threat.
+  menu.advance(); // Start revealing the kitten and writing its caption together.
+  assert.equal(menu.panel.dataset.revealStage, 'reveal');
+  assert.equal(menu.body.querySelector('img'), art);
+  assert.equal(menu.written.textContent, 'B');
+  mock.timers.tick(30);
+  assert.equal(menu.written.textContent, 'BE');
+  menu.advance();
+  assert.equal(menu.written.textContent, 'BEHOLD... THE ONE CREATURE EVEN DEATH CANNOT COMMAND!');
+  assert.equal(menu.lineTimer, null);
+  menu.destroy();
+  mock.timers.tick(5000);
+  assert.equal(menu.lineTimer, null);
+});
+
+test('the army zooms out for line two and retains only that line for the union punchline', ({mock}) => {
   mock.timers.enable({apis: ['setTimeout']});
   for (const skip of [false, true]) {
     const {menu, scene} = introFixture();
@@ -159,17 +295,23 @@ test('the army discharges when the second line finishes, then pauses typing duri
     for (let i = 0; i < 4; i++) leaveIllustratedCard(menu);
     leaveIllustratedCard(menu, 3);
     menu.advance();
+    assert.equal(menu.panel.dataset.revealStage, 'close');
+    assert.equal(menu.written.textContent, 'I COMMAND AN INVINCIBLE ARMY OF THE UNDEAD!');
     menu.advance();
     assert.equal(menu.panel.dataset.armyDischarge, undefined);
-    assert.equal(menu.panel.dataset.revealStage, 'close');
-    assert.equal(menu.completedLines.textContent, 'I COMMAND AN INVINCIBLE ARMY OF THE UNDEAD!');
+    assert.equal(menu.panel.dataset.revealStage, 'wide');
+    assert.equal(menu.completedLines.textContent, '');
     if (skip) menu.advance();
-    else for (const _ of 'THOUSANDS OF WARRIORS OBEY MY EVERY COMMAND!') mock.timers.tick(30);
+    else {
+      mock.timers.tick(450);
+      for (const _ of 'THOUSANDS OF WARRIORS OBEY MY EVERY COMMAND!') mock.timers.tick(30);
+    }
     assert.equal(menu.written.textContent, 'THOUSANDS OF WARRIORS OBEY MY EVERY COMMAND!');
     assert.equal(menu.panel.dataset.armyDischarge, 'active');
-    assert.equal(menu.panel.dataset.revealStage, 'close');
-    menu.advance();
     assert.equal(menu.panel.dataset.revealStage, 'wide');
+    menu.advance();
+    assert.equal(menu.panel.dataset.revealStage, 'union');
+    assert.equal(menu.completedLines.textContent, 'THOUSANDS OF WARRIORS OBEY MY EVERY COMMAND!');
     assert.equal(menu.written.textContent, '');
     mock.timers.tick(999);
     assert.equal(menu.written.textContent, '');
@@ -347,6 +489,41 @@ test('opening captions reach the title at 7.5s, hold for Continue and reset on c
   menu.destroy();
 });
 
+test('Space behaves like Continue once per press and passes through outside the intro', () => {
+  const {menu, listeners, scene} = introFixture();
+  const space = (type = 'keydown', repeat = false) => {
+    let prevented = false;
+    let stopped = false;
+    listeners.get(type)({
+      key: ' ', type, repeat,
+      preventDefault() { prevented = true; },
+      stopImmediatePropagation() { stopped = true; },
+    });
+    return [prevented, stopped];
+  };
+  assert.deepEqual(space(), [false, false]);
+  menu.start(() => assert.fail('cancelled fight started'));
+  assert.equal(menu.next.textContent, 'Continue (Space)');
+  assert.deepEqual(space(), [true, true]);
+  assert.equal(menu.index, 0);
+  assert.deepEqual(space('keydown', true), [true, true]);
+  assert.deepEqual(space('keyup'), [true, true]);
+  assert.equal(menu.written.textContent, '');
+  space();
+  assert.equal(menu.written.textContent, 'I AM THE DEVOURER OF A THOUSAND SOULS!');
+  space('keydown', true);
+  space('keyup');
+  assert.equal(menu.lineIndex, 0);
+  space();
+  assert.equal(menu.lineIndex, 1);
+  assert.equal(menu.written.textContent, '');
+  menu.handleKey({key: 'Escape', type: 'keydown', preventDefault(){}, stopImmediatePropagation(){}});
+  assert.equal(scene.input.keyboard.enabled, true);
+  assert.deepEqual(space(), [false, false]);
+  assert.deepEqual(space('keyup'), [false, false]);
+  menu.destroy();
+});
+
 test('the first card types one line at a time, skips with Continue and stops typing on Escape', ({mock}) => {
   mock.timers.enable({apis: ['setTimeout']});
   const {menu, scene} = introFixture();
@@ -364,9 +541,9 @@ test('the first card types one line at a time, skips with Continue and stops typ
   menu.next.events.click();
   assert.equal(menu.written.textContent, '');
   mock.timers.tick(30);
-  assert.equal(menu.written.textContent, 'I');
+  assert.equal(menu.written.textContent, 'T');
   menu.next.events.click();
-  assert.equal(menu.written.textContent, 'I AM THE SUPREME OVERLORD OF THE SEVEN FORGOTTEN KINGDOMS!');
+  assert.equal(menu.written.textContent, 'THE SUPREME OVERLORD OF THE SEVEN FORGOTTEN KINGDOMS!');
   assert.equal(menu.body.querySelector('img'), portrait);
   menu.next.events.click();
   assert.equal(menu.index, 1);

@@ -57,6 +57,7 @@ export class CombatBout{
     this.parry=null;
     this.shardMantle=null;
     this.started=false;
+    this.suspended=false;
   }
 
   get skillTargets(){return this.trainingTargets?.length?this.enemies.concat(this.trainingTargets):this.enemies;}
@@ -109,7 +110,7 @@ export class CombatBout{
   get speedFactor(){return Math.min(this.onIce?AREAS.ice.speed:1,...this.slows.keys());}
 
   playerStrike(id,player,aim){
-    if(!this.started||!this.playerHp||this.stunMs||this.defending)return null;
+    if(!this.started||this.suspended||!this.playerHp||this.stunMs||this.defending)return null;
     const skill=SKILLS[id],hand=handOf(player),hits=[];
     const ground=skill.shape==='ground'||skill.shape==='self-area';
     const tip=skill.shape==='tip'?lashTip(hand,aim,skill.range):null;
@@ -154,7 +155,7 @@ export class CombatBout{
   }
 
   hitEnemy(skill,actor,point,player,critical=false,{periodic=false}={}){
-    if(!actor.enemy.hp||!this.playerHp)return 0;
+    if(this.suspended||!actor.enemy.hp||!this.playerHp)return 0;
     const damage=critical?skill.critical:skill.damage;
     const available=actor.boss?mushroomDamage(actor,damage):Math.min(damage,actor.enemy.hp);
     const applied=available>0?(actor.adjustIncomingDamage?.(available)??available):available;
@@ -199,7 +200,7 @@ export class CombatBout{
   }
 
   restoreHp(amount){
-    const restored=this.playerHp?Math.min(amount,PLAYER_MAX_HP-this.playerHp):0;
+    const restored=this.playerHp&&!this.suspended?Math.min(amount,PLAYER_MAX_HP-this.playerHp):0;
     this.playerHp+=restored;
     return restored;
   }
@@ -267,7 +268,7 @@ export class CombatBout{
   }
 
   hurt(damage,point,status,statusMs,slowSpeed=DEFAULT_SLOW_SPEED,{periodic=false}={}){
-    if(!this.playerHp)return;
+    if(this.suspended||!this.playerHp)return;
     if(this.protectingPhaseHeal)return 'blocked';
     if(this.defending&&!periodic&&damage>0){
       const blocked=damage*this.parry.config.blockFraction;
@@ -326,6 +327,7 @@ export class CombatBout{
   }
 
   update(dt,player,paused=false){
+    if(this.suspended)return;
     if(this.shardMantle){
       this.shardMantle.remaining-=dt;
       if(this.shardMantle.remaining<=0)this.shardMantle=null;
@@ -358,14 +360,14 @@ export class CombatBout{
     }
     this.onIce=false;
     for(const area of this.areas){
-      if(!this.playerHp)break;
+      if(this.suspended||!this.playerHp)break;
       updateArea(area,dt,player,this);
     }
     this.areas=this.areas.filter(a=>a.age<a.lifetime);
     if(!this.playerHp)return;
     // An actor created during this tick starts its emergence on the following tick.
     this.enemies.forEach(actor=>{
-      if(!this.playerHp)return;
+      if(this.suspended||!this.playerHp)return;
       if(this.continuous&&!actor.enemy.hp){
         actor.elapsed=Math.min(actor.deathMs,actor.elapsed+dt);
         return;

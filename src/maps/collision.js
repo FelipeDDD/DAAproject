@@ -57,17 +57,85 @@ export function collisionAreas(objects){
   });
 }
 
+// Ignore rounding noise when two faces are already in contact.
+const CONTACT_EPSILON = 1e-7;
+
+function entryTime(start, end, size, wallMin, wallMax) {
+  const delta = end - start;
+  if (delta > 0 && start + size <= wallMin + CONTACT_EPSILON) {
+    return Math.max(0, wallMin - start - size) / delta;
+  }
+  if (delta < 0 && start >= wallMax - CONTACT_EPSILON) {
+    return Math.max(0, start - wallMax) / -delta;
+  }
+  return -Infinity;
+}
+
+function continuesWallFace(body, wall, rectangles, axis) {
+  const horizontal = axis === 'x';
+  const movingPositive = body[axis] > body.prev[axis];
+  const face = horizontal ? (movingPositive ? 'left' : 'right') : (movingPositive ? 'top' : 'bottom');
+  const [min, max] = horizontal ? ['top', 'bottom'] : ['left', 'right'];
+  const tangent = horizontal ? 'y' : 'x';
+  const start = body.prev[tangent];
+  const end = start + (horizontal ? body.height : body.width);
+  return rectangles?.some(({body: adjacent}) => adjacent !== wall && adjacent.enable !== false &&
+    Math.abs(adjacent[face] - wall[face]) <= CONTACT_EPSILON &&
+    adjacent[max] >= wall[min] - CONTACT_EPSILON && adjacent[min] <= wall[max] + CONTACT_EPSILON &&
+    adjacent[max] > start + CONTACT_EPSILON && adjacent[min] < end - CONTACT_EPSILON);
+}
+
+export function resolveRectangleContact(player, obstacle, rectangles) {
+  const body = player.body;
+  const wall = obstacle.body;
+  if (body.isCircle || wall.isCircle) return true;
+  const overlapX = Math.min(body.right, wall.right) - Math.max(body.left, wall.left);
+  const overlapY = Math.min(body.bottom, wall.bottom) - Math.max(body.top, wall.top);
+  if (overlapX <= CONTACT_EPSILON || overlapY <= CONTACT_EPSILON) return false;
+
+  const hitX = entryTime(body.prev.x, body.x, body.width, wall.left, wall.right);
+  const hitY = entryTime(body.prev.y, body.y, body.height, wall.top, wall.bottom);
+  // A corner belongs to the same face when an aligned rectangle supported the
+  // player in the previous step. The result must not depend on tree query order.
+  let axis = hitX > hitY ? 'x' : 'y';
+  if (hitX === 0 && hitY >= 0 && continuesWallFace(body, wall, rectangles, 'x')) axis = 'x';
+  else if (hitY === 0 && hitX >= 0 && continuesWallFace(body, wall, rectangles, 'y')) axis = 'y';
+  else if (hitX === hitY) return true;
+
+  // Disable this wall's tangential faces for this pair only. Arcade still
+  // handles the separation, velocity and blocked flags on the entry axis.
+  const [first, second] = axis === 'x' ? ['up', 'down'] : ['left', 'right'];
+  const sides = wall.checkCollision;
+  const firstEnabled = sides[first];
+  const secondEnabled = sides[second];
+  sides[first] = sides[second] = false;
+  try {
+    body.world.separate(body, wall);
+  } finally {
+    sides[first] = firstEnabled;
+    sides[second] = secondEnabled;
+  }
+  return false;
+}
+
 // Only a layer named Collision creates map collision. Visual layers are ignored.
 export function addMapCollision(scene, map, player,{excludeNames=[]}={}) {
   const objects = map.getObjectLayer('Collision');
   if (!objects) return null;
   const rectangles = scene.physics.add.staticGroup();
   const excluded=new Set(excludeNames);
-  for (const area of collisionAreas(objects.objects.filter(object=>!excluded.has(object.name)))) {
-    const zone = scene.add.zone(area.x, area.y, area.width, area.height).setOrigin(0);
-    rectangles.add(zone);
-    if(area.shape==='circle')zone.body.setCircle(area.radius);
+  const nativeRectangles = new Set();
+  for (const object of objects.objects) {
+    if (excluded.has(object.name)) continue;
+    for (const area of collisionAreas([object])) {
+      const zone = scene.add.zone(area.x, area.y, area.width, area.height).setOrigin(0);
+      rectangles.add(zone);
+      if (area.shape === 'circle') zone.body.setCircle(area.radius);
+      else if (!object.polygon && !object.rotation) nativeRectangles.add(zone);
+    }
   }
-  scene.physics.add.collider(player, rectangles);
+  const walls = [...nativeRectangles];
+  scene.physics.add.collider(player, rectangles, undefined, (sprite, zone) =>
+    !nativeRectangles.has(zone) || resolveRectangleContact(sprite, zone, walls));
   return rectangles;
 }

@@ -213,6 +213,54 @@
   text-shadow: 0 2px 6px #05060c;
 }
 .lich-card-unwritten { visibility: hidden; }
+
+.lich-phase-cutin {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  background: rgb(26 10 43 / var(--cutin-veil, 0));
+}
+
+.lich-phase-strip {
+  position: relative;
+  width: min(94%, 1080px);
+  aspect-ratio: 6 / 1;
+  overflow: hidden;
+  border-block: 1px solid #c1a8ef;
+  background: #1d142e;
+  box-shadow: 0 0 26px rgb(179 110 247 / var(--cutin-glow));
+  opacity: var(--cutin-opacity);
+  transform: translateY(var(--cutin-entry));
+}
+
+.lich-phase-strip img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.lich-phase-caption {
+  max-width: 90%;
+  margin: .7rem 0 0;
+  padding: .5em 1em;
+  color: #fff3ff;
+  background: #170e24ec;
+  font: bold clamp(.88rem, 1.65vw, 1.28rem) / 1.4 Georgia, serif;
+  text-align: center;
+  opacity: var(--cutin-opacity);
+}
+
+.lich-phase-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .lich-card-announcement {
   position: absolute;
   width: 1px;
@@ -316,17 +364,21 @@
   font-size: clamp(1.2rem, min(3.35vw, 5.25dvh), 3.7rem);
 }
 .lich-army-invincible { transform-origin: center 83%; }
+[data-card-reveal="army"][data-reveal-stage="close"] .lich-army-invincible {
+  transform-origin: center top;
+  transform: scale(1.85);
+}
 [data-card-reveal="army"] .lich-army-union {
   visibility: hidden;
   opacity: 0;
   object-fit: cover;
   object-position: center top;
 }
-[data-card-reveal="army"][data-reveal-stage="wide"] .lich-army-invincible {
+[data-card-reveal="army"][data-reveal-stage="union"] .lich-army-invincible {
   opacity: 0;
   transform: scale(1.43);
 }
-[data-card-reveal="army"][data-reveal-stage="wide"] .lich-army-union {
+[data-card-reveal="army"][data-reveal-stage="union"] .lich-army-union {
   visibility: visible;
   opacity: 1;
 }
@@ -344,14 +396,210 @@
   filter: drop-shadow(0 0 2px #ad83ff);
 }
 
+.lich-intro .collections-panel:is([data-card-reveal="beast"], [data-card-reveal="realms"],
+  [data-card-reveal="delivery"], [data-card-reveal="manual"]) {
+  grid-template: "portrait" minmax(0, 1fr) "speech" auto / minmax(0, 1fr);
+  gap: clamp(.35rem, 1dvh, .75rem);
+  padding: clamp(.65rem, 1.6dvh, 1.25rem);
+  border-color: #675140;
+  background: #100e0d;
+}
+.lich-intro .collections-panel:is([data-card-reveal="beast"], [data-card-reveal="realms"])::before {
+  background: radial-gradient(ellipse at 50% 40%, #49301e55, transparent 72%);
+}
+:is([data-card-reveal="beast"], [data-card-reveal="realms"], [data-card-reveal="delivery"],
+  [data-card-reveal="manual"]) .lich-card-speech,
+.lich-card-previous {
+  display: block;
+  justify-self: center;
+  max-width: 100%;
+  min-height: 2lh;
+  margin: 0;
+  padding: 0;
+  font-size: clamp(1.05rem, min(2.15vw, 3.75dvh), 2.3rem);
+  text-align: center;
+  text-wrap: balance;
+}
+:is([data-card-reveal="beast"], [data-card-reveal="realms"], [data-card-reveal="delivery"],
+  [data-card-reveal="manual"]) .lich-card-art { container-type: size; }
+:is([data-card-reveal="beast"], [data-card-reveal="realms"], [data-card-reveal="delivery"],
+  [data-card-reveal="manual"]) .lich-card-art::after { content: none; }
+.lich-camera-frame {
+  --camera-frame-height: 941;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  width: min(100cqw, calc(100cqh * 1672 / var(--camera-frame-height)));
+  aspect-ratio: 1672 / var(--camera-frame-height);
+  background: #090603;
+}
+.lich-camera-frame .lich-card-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mask-image: none;
+  transform-origin: left top;
+  transform: translate(
+    calc(-1 * var(--camera-left, 0%) * var(--camera-zoom, 1)),
+    calc(-1 * var(--camera-top, 0%) * var(--camera-zoom, 1))
+  ) scale(var(--camera-zoom, 1));
+  filter: brightness(var(--beast-light, 1));
+}
+/* The cat starts at about 60% of the image height. Every suspense cut
+   ends above 58%, including during movement between cuts. */
+[data-card-reveal="beast"][data-reveal-stage="shadow"] {
+  --camera-left: 28%;
+  --camera-top: 3%;
+  --camera-zoom: 2.45;
+  --beast-light: .21;
+  --torch-mask: .93;
+  --beast-smoke: 0;
+}
+[data-card-reveal="beast"][data-reveal-stage="terror"] {
+  --camera-left: 20.5%;
+  --camera-top: 1.5%;
+  --camera-zoom: 2.1;
+  --beast-light: .48;
+  --torch-mask: .78;
+  --beast-smoke: .22;
+}
+[data-card-reveal="beast"][data-reveal-stage="lich"] {
+  --camera-left: 52%;
+  --camera-top: 11%;
+  --camera-zoom: 2.15;
+  --beast-light: .72;
+  --torch-mask: .49;
+  --beast-smoke: .13;
+}
+[data-card-reveal="beast"][data-reveal-stage="threat"] {
+  --camera-left: 43%;
+  --camera-top: 4.5%;
+  --camera-zoom: 1.9;
+  --beast-light: .75;
+  --torch-mask: .43;
+  --beast-smoke: .09;
+}
+[data-card-reveal="beast"][data-reveal-stage="reveal"] {
+  --camera-left: 0%;
+  --camera-top: 0%;
+  --camera-zoom: 1;
+  --beast-light: 1;
+  --torch-mask: 0;
+  --beast-smoke: 0;
+}
+[data-card-reveal="realms"][data-reveal-stage="conqueror"] {
+  --camera-left: 42.7%;
+  --camera-top: 0%;
+  --camera-zoom: 2.9;
+}
+/* Keep the opponents beyond the left and right edges during the pullback. */
+[data-card-reveal="realms"][data-reveal-stage="board"] {
+  --camera-left: 27.3%;
+  --camera-top: 19.5%;
+  --camera-zoom: 2;
+}
+[data-card-reveal="delivery"] .lich-camera-frame {
+  clip-path: inset(0 var(--delivery-crop, 0%));
+}
+[data-card-reveal="delivery"][data-reveal-stage="paperwork"] {
+  --delivery-crop: 9%;
+  --camera-left: 0%;
+  --camera-zoom: 1.14;
+}
+[data-card-reveal="delivery"][data-reveal-stage="paperwork"] .lich-card-image {
+  /* Match the left edge of the opening crop to the edge of the source art. */
+  transform: translateX(9%) scale(var(--camera-zoom));
+}
+.lich-intro .collections-panel[data-card-reveal="manual"] {
+  grid-template: "previous" auto "portrait" minmax(0, 1fr) "speech" auto / minmax(0, 1fr);
+  border-color: #4a4659;
+  background: #101018;
+}
+.lich-card-previous {
+  grid-area: previous;
+  align-content: center;
+  color: #e4dacb;
+  font-family: Georgia, serif;
+  line-height: 1.14;
+  letter-spacing: .035em;
+}
+[data-card-reveal="manual"] .lich-camera-frame { --camera-frame-height: 453; }
+[data-card-reveal="manual"] .lich-card-image {
+  height: auto;
+  filter: brightness(var(--manual-light, 1)) contrast(var(--manual-contrast, 1));
+}
+[data-card-reveal="manual"][data-reveal-stage="manual"] { --camera-top: 1.8%; }
+[data-card-reveal="manual"][data-reveal-stage="threat"] {
+  --camera-top: 51.6%;
+  --manual-light: .77;
+  --manual-contrast: 1.13;
+}
+[data-card-reveal="manual"][data-reveal-stage="accuse"] {
+  --camera-left: 1.55%;
+  --camera-top: 52%;
+  --camera-zoom: 1.032;
+  --manual-light: .77;
+  --manual-contrast: 1.13;
+}
+[data-card-reveal="beast"] .lich-camera-frame::before,
+[data-card-reveal="beast"] .lich-camera-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+[data-card-reveal="beast"] .lich-camera-frame::before {
+  opacity: var(--torch-mask);
+  background: radial-gradient(ellipse at 47% 59%, #d68a3412 12%, #321a0b7a 52%, #080503f2 100%);
+}
+[data-card-reveal="beast"] .lich-camera-frame::after {
+  opacity: var(--beast-smoke);
+  background:
+    radial-gradient(ellipse at 31% 77%, #ae886c66, transparent 42%),
+    radial-gradient(ellipse at 75% 53%, #9c746351, transparent 29%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lich-camera-frame .lich-card-image {
+    transition: transform var(--lich-camera-duration) cubic-bezier(.36, 0, .28, 1),
+      filter var(--lich-camera-duration) ease-in-out;
+  }
+  [data-card-reveal="delivery"] .lich-camera-frame {
+    transition: clip-path var(--lich-camera-duration) cubic-bezier(.36, 0, .28, 1);
+  }
+  [data-card-reveal="manual"][data-reveal-stage="accuse"] .lich-card-image {
+    transition-duration: 100ms;
+  }
+  [data-card-reveal="beast"] .lich-camera-frame::before,
+  [data-card-reveal="beast"] .lich-camera-frame::after {
+    transition: opacity var(--lich-camera-duration) ease-in-out;
+  }
+  [data-card-reveal="beast"]:not([data-reveal-stage="reveal"]) .lich-camera-frame::before {
+    animation: lich-beast-lantern 3.4s ease-in-out infinite;
+  }
+  [data-card-reveal="beast"]:not([data-reveal-stage="reveal"]) .lich-camera-frame::after {
+    animation: lich-beast-smoke 8s ease-in-out infinite alternate;
+  }
+  @keyframes lich-beast-lantern {
+    0%, 100% { transform: scale(1.12) translate(-2%, 1%); }
+    25%, 64% { transform: scale(1.19) translate(2%, -1%); }
+    42% { transform: scale(1.14) translate(-1%, 2%); }
+  }
+  @keyframes lich-beast-smoke {
+    from { transform: translate(-4%, 4%); }
+    to { transform: translate(7%, -5%); }
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   [data-card-reveal="army"] .lich-army-invincible {
-    transition: opacity .65s ease .17s, transform .82s cubic-bezier(.35, 0, .35, 1);
+    transition: opacity .65s ease .17s, transform .82s cubic-bezier(.35, 0, .35, 1),
+      transform-origin .82s cubic-bezier(.35, 0, .35, 1);
   }
-  [data-card-reveal="army"][data-reveal-stage="wide"] .lich-army-union {
+  [data-card-reveal="army"][data-reveal-stage="union"] .lich-army-union {
     transition: opacity .60s ease .22s;
   }
-  [data-card-reveal="army"][data-reveal-stage="wide"] .lich-card-art::before {
+  [data-card-reveal="army"][data-reveal-stage="union"] .lich-card-art::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -366,11 +614,11 @@
     45% { opacity: .8; }
     to { opacity: 0; transform: scale(1.15) translateY(-7%); }
   }
-  [data-army-discharge][data-reveal-stage="close"] {
+  [data-army-discharge][data-reveal-stage="wide"] {
     --discharge-time: 1100ms;
   }
-  [data-army-discharge][data-reveal-stage="close"] svg.lich-army-discharge { display: block; }
-  [data-army-discharge][data-reveal-stage="close"] .lich-army-invincible {
+  [data-army-discharge][data-reveal-stage="wide"] svg.lich-army-discharge { display: block; }
+  [data-army-discharge][data-reveal-stage="wide"] .lich-army-invincible {
     animation: lich-reflected-light var(--discharge-time) ease-out;
   }
   .lich-army-discharge circle { animation: lich-strike-spark .82s ease-out .12s both; }

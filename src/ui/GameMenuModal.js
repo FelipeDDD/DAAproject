@@ -80,7 +80,7 @@ export class GameMenuModal {
     if(event.type==='keydown')this.releaseEscape=false;
     if(!this.active)return;
     event.stopImmediatePropagation();
-    if(event.type==='keydown'&&event.key==='Tab'){
+    if(event.type==='keydown'&&event.key==='Tab'&&!this.root.querySelector('[data-modal-tools]')){
       event.preventDefault();
       const buttons=[...this.panel.querySelectorAll('button')].filter(button=>!button.hidden&&!button.disabled);
       const index=buttons.indexOf(this.doc.activeElement),step=event.shiftKey?-1:1;

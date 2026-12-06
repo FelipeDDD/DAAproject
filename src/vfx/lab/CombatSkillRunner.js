@@ -17,10 +17,14 @@ export class CombatSkillRunner{
   }
 
   reset(){
-    this.bout.shardMantle=null;
-    for(const action of this.actions??[])action.dispose?.();
+    this.interrupt();
     this.cooldowns=new Map();
     this.cooldownDurations=new Map();
+  }
+
+  interrupt(){
+    this.bout.shardMantle=null;
+    for(const action of this.actions??[])action.dispose?.();
     this.actions=[];
   }
 
@@ -62,7 +66,7 @@ export class CombatSkillRunner{
 
   canUse(skill){
     const bout=this.bout;
-    if(!skill||!bout.started||!(bout.canCast??bout.alive)||bout.finished||bout.stunMs||bout.defending||
+    if(!skill||!bout.started||bout.suspended||!(bout.canCast??bout.alive)||bout.finished||bout.stunMs||bout.defending||
       this.casting||this.cooldowns.get(skill.id)>0)return false;
     if(skill.shape==='sentry'&&this.actions.some(action=>action.sentry))return false;
     if(skill.technique&&this.actions.some(a=>a.skill.id===skill.id))return false;
@@ -239,6 +243,7 @@ export class CombatSkillRunner{
   }
 
   update(dt,player){
+    if(this.bout.suspended)return;
     if(!this.bout.started||!this.bout.playerHp){
       if(this.actions.length||this.cooldowns.size)this.reset();
       return;
@@ -253,6 +258,7 @@ export class CombatSkillRunner{
     const previous=this.actions;
     this.actions=previous.filter(action=>{
       const {skill}=action;
+      if(this.bout.suspended)return true;
       if(this.bout.finished&&action.returnedOrbs===undefined)return false;
       action.age+=dt;
       if(skill.tickMs){
