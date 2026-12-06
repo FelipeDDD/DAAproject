@@ -7,15 +7,19 @@ import { CHARACTER_ITEMS,CHARACTER_ITEM_IDS } from '../src/inventory/characterIt
 import { BackpackMenu } from '../src/inventory/BackpackMenu.js';
 
 const item={itemId:'potion',type:'consumable',consumable:true,useBehavior:'functional',quantity:2,name:'Potion',icon:'assets/items/potion-felipe-inventory.png'};
-test('real office key and ordinary items open in both backpacks and closing restores movement',()=>{
-  const key=CHARACTER_ITEMS[CHARACTER_ITEM_IDS.OFFICE2_KEY];
+test('both office keys crop their source in both backpacks and closing restores movement',()=>{
+  const keys=[CHARACTER_ITEM_IDS.OFFICE2_KEY,CHARACTER_ITEM_IDS.DIRECTOR_HIDDEN_KEY].map(id=>CHARACTER_ITEMS[id]);
   for(const Menu of [BackpackPopup,BackpackMenu]){
-    const f=menuFixture(Menu,{items:[item,key]});
+    const f=menuFixture(Menu,{items:[item,...keys]});
     for(let cycle=0;cycle<3;cycle++){
       assert.equal(f.menu.open(),true);
-      const art=f.menu.itemButtons.get(key.itemId).querySelector('svg');
-      assert.equal(art.viewBox,'320 0 620 724');
-      assert.equal(art.querySelector('image').href,'https://game.test/assets/items/key-office.png');
+      for(const key of keys){
+        const art=f.menu.itemButtons.get(key.itemId).querySelector('svg');
+        const source=art.querySelector('image');
+        assert.equal(art.viewBox,'320 0 620 724');
+        assert.equal(source.href,'https://game.test/assets/items/key-office.png');
+        assert.equal(source.style.clipPath,'inset(0px 1232px 0px 320px) fill-box');
+      }
       assert.equal(f.scene.input.keyboard.enabled,false);
       f.menu.close();assert.equal(f.scene.input.enabled,true);assert.equal(f.scene.input.keyboard.enabled,true);
     }

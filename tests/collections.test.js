@@ -27,6 +27,7 @@ test('new common editions retain their inventory icons and consistently crop the
   for(const id of ids){
     const item=ITEM_CATALOG[id];assert.match(item.icon,/-inv.png$/);
     assert.ok(readFileSync(new URL(`../public/${item.icon}`,import.meta.url)).length);
+    assert.equal(menu.itemButtons.get(id).querySelector('image').style.clipPath,item.iconFrame.clipPath);
     menu.selectItem(id);
     const image=menu.preview.querySelector('img'),card=createItemPresentationImage(doc,item);
     assert.match(image.src,new RegExp(item.presentationImage.replaceAll('.','\\.')));

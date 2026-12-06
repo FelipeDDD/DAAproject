@@ -1,5 +1,6 @@
 import { createPreviewCollections } from './catalog.js';
 import { GameMenuModal,node,icon } from '../ui/GameMenuModal.js';
+import { createItemIconImage } from '../inventory/itemPresentation.js';
 
 export class CollectionsMenu extends GameMenuModal {
   constructor(options={}){
@@ -74,7 +75,7 @@ export class CollectionsMenu extends GameMenuModal {
       });
       button.dataset.rarity=item.rarity??'normal';button.dataset.unlocked=String(Boolean(item.unlocked));
       button.setAttribute('aria-pressed','false');button.setAttribute('aria-label',`${item.name}${item.unlocked?'':', locked'}${item.rarity==='rare'?', rare':''}`);
-      const art=node(this.doc,'span','collection-item-art');this.renderArt(art,item);
+      const art=node(this.doc,'span','collection-item-art');this.renderArt(art,item,{thumbnail:true});
       button.append(art,node(this.doc,'span','collection-item-name',item.name),
         node(this.doc,'small','collection-item-status',item.rarity==='rare'?'✧ RARE DISCOVERY':item.unlocked?'COLLECTED':'NOT DISCOVERED'));
       grid.append(button);this.itemButtons.set(item.id,button);
@@ -85,9 +86,14 @@ export class CollectionsMenu extends GameMenuModal {
     this.selectItem(initial.id);if(focus)this.itemButtons.get(initial.id).focus();
   }
 
-  renderArt(target,item){
+  renderArt(target,item,{thumbnail=false}={}){
     if(!item.unlocked){
       target.append(node(this.doc,'span','collection-mystery',item.rarity==='rare'?'✧':'?'));return;
+    }
+    if(thumbnail&&item.thumbnail){
+      const image=createItemIconImage(this.doc,item.thumbnail,this.baseUrl);
+      image.setAttribute('class','collection-image');target.append(image);
+      return;
     }
     const image=node(this.doc,'img','collection-image');image.alt='';image.loading='lazy';image.decoding='async';
     if(item.imageClip)image.style.clipPath=item.imageClip;

@@ -27,15 +27,6 @@ const OFFICE_KEY_PRESENTATION=Object.freeze({
   iconFrame:Object.freeze({x:320,y:0,width:620,height:724,sourceWidth:2172,sourceHeight:724}),
 });
 
-// The three edition icon PNGs have opaque black canvases. These silhouettes
-// keep only each pack visible in the small inventory views; card art is intact.
-const PACK_ICON_CLIPS=[
-  null,
-  'polygon(42.3% 39%,53% 36.8%,56% 37%,58% 39%,58% 58.8%,47% 61%,43% 60%,42.3% 59%)',
-  'polygon(43% 39%,54% 37.3%,57.5% 39%,57.5% 59%,47% 61%,43% 59.5%)',
-  'polygon(43.5% 39.7%,54% 37.5%,57.5% 39%,57.5% 59%,47% 61%,43.5% 59.5%)',
-];
-
 export const CHARACTER_ITEMS=Object.freeze({
   ...Object.fromEntries(ROULETTE_ITEMS.map(item=>[item.itemId,Object.freeze(item)])),
   [CHARACTER_ITEM_IDS.DIRECTOR_HIDDEN_KEY]:Object.freeze({
@@ -46,8 +37,8 @@ export const CHARACTER_ITEMS=Object.freeze({
   ...Object.fromEntries(CIGARETTE_QUEST.packIds.map((itemId, index) => [itemId, Object.freeze({
     itemId, type:'quest', quantity:1, questId:CIGARETTE_QUEST.id,
     name:cigarettePack(itemId)?.name??`Cigarette Pack ${index + 1}`, description:'A questionable delivery for the woman outside.',
-    icon:cigarettePack(itemId).icon,presentationImage:cigarettePack(itemId).card,useBehavior:'presentation',
-    ...(index>0?{iconScale:3.4,iconClip:PACK_ICON_CLIPS[index]}:{}),
+    icon:cigarettePack(itemId).icon,iconFrame:cigarettePack(itemId).iconFrame,
+    presentationImage:cigarettePack(itemId).card,presentationClip:cigarettePack(itemId).presentationClip,useBehavior:'presentation',
   })])),
   [CHARACTER_ITEM_IDS.OFFICE2_KEY]:Object.freeze({
     itemId:CHARACTER_ITEM_IDS.OFFICE2_KEY,type:'key',quantity:1,
@@ -66,7 +57,7 @@ export const CHARACTER_ITEMS=Object.freeze({
     name:'Lung Crusher 3000 Pack',
     description:'Eine mysteriöse Zigarettenschachtel. Steht vermutlich nicht im Lehrplan.',
     icon:'assets/items/lung-crusher-floor.png',
-    presentationImage:'assets/items/lung-crusher-3000.png',useBehavior:'presentation',
+    presentationImage:'assets/items/lung-crusher-3000.png',presentationClip:cigarettePack('cigarette_pack_01').presentationClip,useBehavior:'presentation',
   }),
   [CHARACTER_ITEM_IDS.HEALTH_POTION]:Object.freeze({
     itemId:CHARACTER_ITEM_IDS.HEALTH_POTION,type:'consumable',quantity:1,maxStack:HEALTH_POTION_MAX_STACK,

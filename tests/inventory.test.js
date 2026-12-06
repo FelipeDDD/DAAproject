@@ -73,15 +73,17 @@ test('the cigarette pack is a separate profile collectible in a presentation slo
   assert.equal(normalizeInventoryItems([pack,equipment]).length,1);
 });
 
-test('colored collectible pack icons clip their opaque background without changing card images',()=>{
-  for(const id of ['cigarette_pack_02','cigarette_pack_03','cigarette_pack_04']){
+test('colored and Lucky Machine pack icons fit a cropped silhouette in a small slot',()=>{
+  for(const id of ['cigarette_pack_02','cigarette_pack_03','cigarette_pack_04',
+    'roulette_pack_orange','roulette_pack_purple','roulette_pack_pink','roulette_pack_rare']){
     const pack=ITEM_CATALOG[id];
     assert.match(pack.icon,/inv\.png$/);
-    assert.match(pack.iconClip,/^polygon\(/);
+    assert.match(pack.iconFrame.clipPath,/^polygon\(/);
+    assert.ok(pack.iconFrame.width<pack.iconFrame.height&&pack.iconFrame.height<350);
     assert.match(pack.presentationImage,/\.png$/);
-    assert.equal(inventoryItemsFromSources(null,[{itemId:id,quantity:1}],'felipe')[0].iconClip,pack.iconClip);
+    assert.equal(inventoryItemsFromSources(null,[{itemId:id,quantity:1}],'felipe')[0].iconFrame,pack.iconFrame);
   }
-  assert.equal(ITEM_CATALOG[CHARACTER_ITEM_IDS.LUNG_CRUSHER_PACK].iconClip,undefined);
+  assert.equal(ITEM_CATALOG[CHARACTER_ITEM_IDS.LUNG_CRUSHER_PACK].iconFrame,undefined);
 });
 
 test('profile items remain owned across characters but activate only for their configured character',()=>{

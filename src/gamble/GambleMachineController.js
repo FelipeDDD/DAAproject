@@ -8,6 +8,7 @@ import { machineDisplaySize,nearMachineBase } from './placement.js';
 import { COIN_BRACKETS,CIGARETTE_REWARDS,CIGARETTE_VOUCHER,RARE_CIGARETTE,SPECIAL_REWARDS,rouletteCategoryId } from './rewardCatalog.js';
 import { characterById } from '../characters.js';
 import { ItemRewardOverlay } from '../inventory/ItemRewardOverlay.js';
+import { createFramedItemImage } from '../inventory/itemPresentation.js';
 import { isRewardDismissKey } from '../boss/BossRewardOverlay.js';
 
 const totalRewardWeight=(rewards=ROULETTE_REWARDS)=>rewards.reduce((total,reward)=>total+reward.weight,0);
@@ -264,11 +265,8 @@ export class GambleMachinePanel extends GameMenuModal {
   previewImage({src,label,frame},className='',showCaption=true){
     const figure=node(this.doc,'figure',`gamble-preview ${className}`),holder=node(this.doc,'div','gamble-preview__art');
     if(frame){
-      const svg=svgElement(this.doc,'svg','gamble-preview__image');
-      svg.setAttribute('viewBox',`${frame.x} ${frame.y} ${frame.width} ${frame.height}`);
-      svg.setAttribute('role','img');svg.setAttribute('aria-label',label);
-      const image=svgElement(this.doc,'image');image.setAttribute('href',new URL(`${this.baseUrl}${src}`,this.doc.baseURI).href);
-      image.setAttribute('width',frame.sourceWidth);image.setAttribute('height',frame.sourceHeight);svg.append(image);holder.append(svg);
+      holder.append(createFramedItemImage(this.doc,new URL(`${this.baseUrl}${src}`,this.doc.baseURI).href,
+        label,frame,'gamble-preview__image'));
     }else{
       const image=node(this.doc,'img','gamble-preview__image');image.src=new URL(`${this.baseUrl}${src}`,this.doc.baseURI).href;
       image.alt=label;holder.append(image);

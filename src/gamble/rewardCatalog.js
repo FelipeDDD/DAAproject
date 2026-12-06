@@ -1,20 +1,23 @@
+import { CIGARETTE_ICON_FRAMES } from '../npc/cigaretteArt.js';
+
 const item=(itemId,name,file,extra={})=>({itemId,name,icon:`assets/items/${file}-inv.png`,
   presentationImage:`assets/items/${file}.png`,type:'collectible',useBehavior:'presentation',rewardOnly:true,
-  quantity:1,description:'A Lucky Machine collectible.',
-  iconFrame:{x:498,y:450,width:262,height:329,sourceWidth:1254,sourceHeight:1254},...extra});
+  quantity:1,description:'A Lucky Machine collectible.',...extra});
 
 // Render-time silhouette crop: preserve the PNG and trim its backdrop/reflection.
-const commonPack=(id,name,file)=>item(id,name,file,{
+const cardClip='polygon(19% .8%,90% 3.7%,91.5% 4.3%,91.5% 88.5%,90% 89.2%,19% 89.2%,9.5% 87.4%,9.5% 6.4%)';
+const pack=(id,name,file)=>item(id,name,file,{
+  iconFrame:CIGARETTE_ICON_FRAMES.standard,
   presentationStyle:'cigarette-pack',
-  presentationClip:'polygon(19% .8%,90% 3.7%,91.5% 4.3%,91.5% 88.5%,90% 89.2%,19% 89.2%,9.5% 87.4%,9.5% 6.4%)',
+  presentationClip:cardClip,
 });
 export const CIGARETTE_REWARDS=Object.freeze([
-  commonPack('roulette_pack_pink','Lung Crusher 3000 Pink','lung-crusher-3000-pink'),
-  commonPack('roulette_pack_orange','Lung Crusher 3000 Orange','lung-crusher-3000-orange'),
-  commonPack('roulette_pack_purple','Lung Crusher 3000 Purple','lung-crusher-3000-purple'),
+  pack('roulette_pack_pink','Lung Crusher 3000 Pink','lung-crusher-3000-pink'),
+  pack('roulette_pack_orange','Lung Crusher 3000 Orange','lung-crusher-3000-orange'),
+  pack('roulette_pack_purple','Lung Crusher 3000 Purple','lung-crusher-3000-purple'),
 ]);
 export const RARE_CIGARETTE=item('roulette_pack_rare','Lung Crusher 3000 Rare','lung-crusher-3000-rare',{rarity:'rare',
-  iconFrame:{x:498,y:445,width:248,height:335,sourceWidth:1254,sourceHeight:1254}});
+  iconFrame:CIGARETTE_ICON_FRAMES.rare,presentationClip:cardClip});
 export const CIGARETTE_VOUCHER=item('cigarette_voucher','Zigarettenschachtel Voucher','gutschein',
   {type:'voucher',maxStack:1_000_000,
     iconFrame:{x:375,y:497,width:505,height:258,sourceWidth:1254,sourceHeight:1254},
