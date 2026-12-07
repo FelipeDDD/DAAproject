@@ -40,7 +40,7 @@ export function readFootObstacles(source) {
       const radius = Math.min(width, height) / 2;
       if (!(radius > 0)) return [];
       const center = {x: x + width / 2, y: y + height / 2};
-      return [{kind: 'ellipse', center, radius, edges: [segment(center, center, radius)]}];
+      return [circleFootObstacle(center, radius)];
     }
     const kind = polygon ? 'polygon' : polyline ? 'polyline' : 'rectangle';
     const local = polygon ?? polyline ?? (width > 0 && height > 0 ? rectangle(0, 0, width, height) : []);
@@ -182,6 +182,10 @@ export function createFootCollision(obstacles, {left, top, right, bottom}, radiu
 export function rectangleFootObstacle({x,y,width,height}){
   const points=rectangle(x,y,x+width,y+height);
   return {kind:'rectangle',points,solid:true,edges:outline(points,true),winding:1};
+}
+
+export function circleFootObstacle(center,radius){
+  return {kind:'ellipse',center,radius,edges:[segment(center,center,radius)]};
 }
 
 // Use the same swept circle and tangent slide as a rectangle imported from Tiled.

@@ -1,17 +1,30 @@
 # Checkpoint de continuidade — 07/12/2026
 
-## Concluído
+## Encerramento no PC de casa
+
+- **Oclusão nas Forgotten Ruins.** As colunas usam profundidade por posição dos pés. A base da coluna esquerda tem faixas de profundidade para acompanhar a borda oblíqua. O bloco central usa ordenação própria nos testes de Stephen e da aranha. A arte e a geometria do Tiled permanecem como estavam.
+- **Colisão e salto da Giant Spider.** O corpo no chão bloqueia Felipe, incluindo parte do abdômen. Durante o voo, Felipe pode passar por baixo. O salto valida o pouso separadamente do voo, pode cruzar o muro baixo e respeita as colunas. Um obstáculo temporário no caminho pode fazê-la retornar ao ponto de partida.
+- **Teias e combos.** Web cria uma armadilha de 10 s com aviso de 460 ms e slow de 72% sem acúmulo. Web Barrage trava oito tiros em duas levas adaptativas. A IA pode usar Barrage → Jump, Jump → Bite e Web → Jump → Bite, conforme a posição de Felipe e a rota disponível.
+- **IA e mordida.** A aranha dourada tem 140 HP e persegue a 160 px/s, incluindo durante as recargas. A Web viaja a 420 px/s e o Barrage a 600 px/s. A IA antecipa a corrida de Felipe no salto, procura um flanco para morder e usa Jump ou Web quando o flanco está bloqueado. Bite trava a faixa horizontal e a direção do sprite, com 380 ms de preparo e 12 HP de dano. A perseguição filtra viradas com 14 px de deslocamento no sentido oposto e intervalo mínimo de 160 ms.
+- **Como testar na escola.** Abra **Lich Lord DEV → Test giant spider walk → Enable spider AI**. Os botões de ataque individual continuam disponíveis. Use **Restart spider walk** para reiniciar e **Return to run** para sair. Os 52 px/s da prévia são independentes da perseguição. Os três spritesheets usados no jogo estão versionados em `src/swamp/dev-art/` desde `95f967b`. A IA e os parâmetros de perseguição ficam em `src/swamp/GiantSpiderAI.js`, e os parâmetros dos ataques em `src/swamp/GiantSpiderAttacks.js`.
+- **Validação final.** Passaram 162 testes focados, `npm run build` e `git diff --check`. No Chrome desktop, foram verificados acertos contra movimento previsível, esquiva durante o aviso, aproximação a partir dos quatro lados, borda, contorno das duas colunas e estabilidade da direção. O build emitiu o aviso de tamanho de bundles.
+
+## Pendências para a próxima sessão
+
+- Remover a seta e a faixa que avisam a direção de Bite. Preservar animação, hitbox e timing.
+- Reavaliar a dificuldade da aranha dourada, que ainda parece relativamente fácil no playtest. Considerar aumentar os 140 HP atuais e ajustar o balanceamento.
+- Avaliar se o Lich deve lançar bolinhas espectrais em paralelo durante a luta contra a aranha.
+- Experimentar futuramente a variante vermelha, mais rápida, com salto fora da tela e possíveis novos ataques.
+- Integrar a Giant Spider à fase 5 do Lich com a piada do cajado em *Safe Mode*. O combate da aranha ainda é exclusivo de DEV.
+- Na fase 4, deixar as caveiras já lançadas completarem o voo antes da fala de encerramento.
+- Polir futuramente os avisos visuais dos outros ataques.
+
+## Registro anterior — 07/12/2026, até a fase 4
 
 - **Flying Skulls V2.** 48 caveiras em 12 levas dinâmicas. Cada leva trava as trajetórias ao mostrar o aviso. A fase 4 repete o ciclo com pausa de 1,5 s.
 - **Lich, fase 4.** Começa após a saída de Stephen, com diálogos e 23 s de sobrevivência. Até cinco morcegos vivos acompanham as caveiras. O encerramento limpa as ameaças, apresenta a fala final e deixa o gancho para a fase 5. Atalho **TP Lich — Phase 4**.
 - **Giant Spider dourada.** A caminhada original de 8 quadros é a preferida e permanece como padrão. A variante Refined fica disponível no seletor DEV. **Lich Lord DEV → Test giant spider walk** abre a arena isolada com **Bite**, **Jump** e **Web**. Os sprites usados pelo jogo estão em `src/swamp/dev-art/`. As fontes, poses e prévias para revisão estão em `assets-drafts/`.
 - **Validação.** Passaram 107 testes focados, `npm run build` e `git diff --check`. No Chrome, o teste automatizado confirmou os ataques, o bloqueio pelo pilar, a expiração do Slow e a limpeza em **Return to run** e no reset.
-
-## Pendente
-
-- Fazer o playtest manual de **Bite**, **Jump** e **Web** no PC de casa e ajustar animações, VFX e balanceamento conforme o resultado.
-- Implementar a IA de combate da aranha e integrá-la à fase 5 do Lich, ainda pendente. Ideia narrativa aprovada — o Lich descobre que o cajado estava em *Safe Mode*.
-- Polir os avisos visuais de ataque dos morcegos, do Stephen e de outros inimigos.
 
 ## Registro anterior — 07/12/2026, até a fase 3
 

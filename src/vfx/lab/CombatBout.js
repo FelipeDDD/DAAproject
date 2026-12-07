@@ -107,7 +107,10 @@ export class CombatBout{
   }
   clearLine(from,to){return !this.space||!this.space.trace(from,to).blocked;}
   get slowMs(){return Math.max(0,...this.slows.values());}
-  get speedFactor(){return Math.min(this.onIce?AREAS.ice.speed:1,...this.slows.keys());}
+  get speedFactor(){
+    const web=this.areas.some(area=>area.kind==='spider-web'&&area.contact&&area.age>=area.warningMs);
+    return Math.min(this.onIce?AREAS.ice.speed:1,web?AREAS['spider-web'].speed:1,...this.slows.keys());
+  }
 
   playerStrike(id,player,aim){
     if(!this.started||this.suspended||!this.playerHp||this.stunMs||this.defending)return null;
@@ -235,9 +238,9 @@ export class CombatBout{
     }
   }
 
-  addArea(kind,sourceId,point){
+  addArea(kind,sourceId,point,options){
     if(kind==='haze')this.areas=this.areas.filter(area=>area.kind!=='haze'||area.sourceId!==sourceId);
-    this.areas.push(groundArea(kind,sourceId,point));
+    this.areas.push({...groundArea(kind,sourceId,point),...options});
   }
 
   renewPoison(){

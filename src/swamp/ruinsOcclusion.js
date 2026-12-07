@@ -11,10 +11,12 @@ const ruin = [
   [970,752],[949,751],[931,743],[924,731],[935,727],
 ];
 const regions = [
-  {rect:[778,798,104,132],shape:pillar,depth:923.125},
+  // The right side of the pedestal recedes from the front edge toward the arena.
+  {rect:[778,798,104,132],shape:pillar,slices:8,
+    depth:x=>923.125-Math.max(0,x-837)*.14-Math.max(0,x-857)*.8},
   {rect:[1166,798,104,132],shape:pillar.map(([x,y])=>[x+388,y]),depth:922.94},
   // The central block runs obliquely; its front edge gets shallower to the east.
-  {rect:[920,652,187,106],shape:ruin,slices:5,depth:x=>754-Math.max(0,x-955)*.36},
+  {rect:[920,652,187,106],shape:ruin,slices:5,depth:x=>754-Math.max(0,x-955)*.36,sortBlockOnly:true},
 ];
 
 export function createRuinsOcclusion(scene, backdropKey, overlay) {
@@ -30,9 +32,11 @@ export function createRuinsOcclusion(scene, backdropKey, overlay) {
     texture.setFilter(source.source[0].scaleMode);
     return texture;
   };
-  const add = (texture,x,y,depth) => {
+  const add = (texture,x,y,depth,visibleWithSortedBlock) => {
     texture.refresh();
-    objects.push(scene.add.image(overlay.x+x,overlay.y+y,texture.key).setOrigin(0).setDepth(depth).setVisible(false));
+    const image=scene.add.image(overlay.x+x,overlay.y+y,texture.key)
+      .setOrigin(0).setDepth(depth).setVisible(false);
+    objects.push({image,visibleWithSortedBlock});
   };
 
   const rest=canvas('rest',foreground.width,foreground.height,overlay.texture);
@@ -41,8 +45,14 @@ export function createRuinsOcclusion(scene, backdropKey, overlay) {
   for (const {rect} of regions) context.clearRect(...rect);
   add(rest,0,0,overlay.depth);
 
-  for (const [region,{rect,shape,slices=1,depth}] of regions.entries()) {
+  for (const [region,{rect,shape,slices=1,depth,sortBlockOnly}] of regions.entries()) {
     const [left,y,width,height]=rect;
+    if (sortBlockOnly) {
+      // Keep the block's original manual overlay when depth sorting is inactive.
+      const original=canvas(region+'-manual',width,height,overlay.texture);
+      original.getContext().drawImage(foreground,left,y,width,height,0,0,width,height);
+      add(original,left,y,overlay.depth,false);
+    }
     for (let i=0;i<slices;i++) {
       const offset=Math.floor(i*width/slices);
       const x=left+offset, w=Math.floor((i+1)*width/slices)-offset;
@@ -53,13 +63,14 @@ export function createRuinsOcclusion(scene, backdropKey, overlay) {
       clip.closePath();
       clip.clip();
       clip.drawImage(background,x,y,w,height,0,0,w,height);
-      add(texture,x,y,overlay.y+(slices===1?depth:depth(x+w/2)));
+      add(texture,x,y,overlay.y+(slices===1?depth:depth(x+w/2)),sortBlockOnly);
     }
   }
   return {
-    setVisible:visible=>objects.forEach(object=>object.setVisible(visible)),
+    setVisible:(visible,sortBlock)=>objects.forEach(({image,visibleWithSortedBlock})=>
+      image.setVisible(visible&&(visibleWithSortedBlock===undefined||visibleWithSortedBlock===sortBlock))),
     destroy(){
-      objects.forEach(object=>object.destroy());
+      objects.forEach(({image})=>image.destroy());
       keys.forEach(key=>textures.remove(key));
     },
   };

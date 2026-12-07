@@ -14,11 +14,13 @@ import { LichArenaCat } from '../src/swamp/LichArenaCat.js';
 import { createStephenCombat, STEPHEN, traceStephen } from '../src/swamp/lichStephen.js';
 import { STEPHEN_FAREWELL } from '../src/swamp/LichStephenScenes.js';
 import { stephenDrivePose } from '../src/swamp/StephenDriveEffects.js';
-import { toward } from '../src/vfx/lab/combatGeometry.js';
+import { playerFeetBox, toward } from '../src/vfx/lab/combatGeometry.js';
+import { PLAYER_SPEED } from '../src/game/settings.js';
 import { LICH_PHASE_FOUR } from '../src/swamp/lichPhaseFour.js';
 import { phaseFourCombatLine, phaseFourSpeech } from '../src/swamp/LichPhaseFourView.js';
 import { GiantSpiderPreview, spiderWalkFrame, spiderWalkModes, spiderWalkSettings } from '../src/swamp/GiantSpiderPreview.js';
-import { GiantSpiderAttacks, SPIDER_ATTACKS, spiderLanding } from '../src/swamp/GiantSpiderAttacks.js';
+import { GiantSpiderAttacks, SPIDER_ATTACKS, spiderJumpTerrain, spiderLanding } from '../src/swamp/GiantSpiderAttacks.js';
+import { GiantSpiderAI, SPIDER_AI } from '../src/swamp/GiantSpiderAI.js';
 
 test('spider preview compares four anchors with the full loop at the same stride rate', () => {
   assert.deepEqual(Array.from({length: 8}, (_, step) => spiderWalkFrame(step / 8, 8)), [0, 1, 2, 3, 4, 5, 6, 7]);
@@ -38,6 +40,22 @@ test('spider preview compares four anchors with the full loop at the same stride
   assert.ok(sprite.x < start && sprite.x >= 900);
   preview.destroy();
   assert.equal(sprite.destroyed, true);
+});
+
+test('Felipe stops at the spider on the ground and can pass underneath during flight', () => {
+  const preview = Object.assign(Object.create(GiantSpiderPreview.prototype), {
+    sprite: { x: 1000, y: 980 },
+  });
+  const bounds = { left: 0, top: 0, right: 1920, bottom: 1920 };
+  const start = { x: 960, y: 980 }, end = { x: 1040, y: 980 };
+  const stopped = preview.resolvePlayerStep(start, end, bounds, 8);
+  assert.ok(Math.abs(stopped.x - 975) < .01);
+  const rear = preview.resolvePlayerStep(end, start, bounds, 8);
+  assert.ok(Math.abs(rear.x - 1039) < .01);
+  const diagonal = preview.resolvePlayerStep(start, { x: 1015, y: 1008 }, bounds, 8);
+  assert.ok(diagonal.y > start.y && Math.hypot(diagonal.x - 1007, diagonal.y - 980) >= 32);
+  preview.attacks = { attack: { phase: 'flight' } };
+  assert.equal(preview.resolvePlayerStep(start, end, bounds, 8), end);
 });
 
 test('switching to the refined spider walk preserves travel, cycle phase, and frame rate', () => {
@@ -69,14 +87,20 @@ test('switching to the refined spider walk preserves travel, cycle phase, and fr
   }
 });
 
-test('spider bite needs a nearby target, locks the front hitbox, and damages once per attack', () => {
+test('spider bite rejects an overhead target and locks a left or right corridor during windup', () => {
   const { bout, player } = encounter();
   const spider = new GiantSpiderAttacks(bout, { x: 1040, y: 982 });
   const cfg = SPIDER_ATTACKS.bite;
   Object.assign(player, { x: 900, y: 982 });
   assert.equal(spider.begin('bite', player), false);
-  player.x = 982;
+  Object.assign(player, { x: 1040, y: 929 });
+  assert.equal(spider.begin('bite', player), false);
+  Object.assign(player, { x: 1040, y: 1035 });
+  assert.equal(spider.begin('bite', player), false);
+  Object.assign(player, { x: 987, y: 982 });
   assert.ok(spider.begin('bite', player));
+  assert.equal(spider.facing, -1);
+  assert.deepEqual(spider.biteWarning.tip, { x: 980, y: 982 });
   assert.equal(spider.frame, 0);
   assert.equal(spider.begin('jump', player), false);
   spider.update(cfg.windup - 1, player);
@@ -87,11 +111,32 @@ test('spider bite needs a nearby target, locks the front hitbox, and damages onc
   assert.equal(bout.playerHp, 100 - cfg.damage);
   assert.equal(spider.frame, 2);
   spider.update(cfg.recovery, player);
+  Object.assign(player, { x: 1093, y: 982 });
   assert.ok(spider.begin('bite', player));
-  player.x = 1100;
+  assert.equal(spider.facing, 1);
+  assert.deepEqual(spider.biteWarning.tip, { x: 1100, y: 982 });
+  player.x = 987;
   spider.update(cfg.windup, player);
   spider.update(cfg.active, player);
+  assert.equal(spider.facing, 1);
   assert.equal(bout.playerHp, 100 - cfg.damage);
+  spider.update(cfg.recovery, player);
+  player.x = 1093;
+  assert.ok(spider.begin('bite', player));
+  spider.update(cfg.windup + cfg.active, player);
+  assert.equal(bout.playerHp, 100 - 2 * cfg.damage);
+});
+
+test('spider bite stays on the near side of a wall raised during the warning', () => {
+  const { bout, player } = encounter();
+  const spider = new GiantSpiderAttacks(bout, { x: 1040, y: 982 });
+  Object.assign(player, { x: 1093, y: 982 });
+  assert.ok(spider.begin('bite', player));
+  bout.raisedObstacle = { rect: { x: 1068, y: 959, width: 10, height: 45 } };
+  spider.update(SPIDER_ATTACKS.bite.windup + SPIDER_ATTACKS.bite.active, player);
+  assert.equal(bout.playerHp, 100);
+  spider.update(SPIDER_ATTACKS.bite.recovery, player);
+  assert.equal(spider.begin('bite', player), false);
 });
 
 test('spider jump warns at a fixed landing, allows a sidestep and keeps its feet inside the arena', () => {
@@ -125,7 +170,72 @@ test('spider jump warns at a fixed landing, allows a sidestep and keeps its feet
   assert.ok(edge.x >= 680 + SPIDER_ATTACKS.footRadius && edge.y >= 485 + SPIDER_ATTACKS.footRadius);
 });
 
-test('spider web uses swept contact, respects walls, and clears its 60% slow on the bout clock', () => {
+test('spider clears the low Ruins wall but cancels a point-blank hop into the pillar', () => {
+  const map = JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj', import.meta.url)));
+  const terrain = spiderJumpTerrain(map, { left: 0, top: 0, right: 1920, bottom: 1920 });
+  const { bout: wallBout } = encounter(readFootObstacles(map));
+  const nearWall = { x: 1015, y: 680 };
+  assert.equal(wallBout.space.trace(nearWall, nearWall, 19).blocked, true);
+  const beyond = spiderLanding(wallBout, { x: 1015, y: 761 }, nearWall, SPIDER_ATTACKS, terrain);
+  assert.ok(beyond && beyond.y < nearWall.y);
+  assert.equal(wallBout.space.trace(beyond, beyond, 19).blocked, false);
+  for (const [kind, from, target] of [
+    ['jump', { x: 1015, y: 761 }, { x: 1015, y: 647 }],
+    ['web-jump', { x: 1015, y: 761 }, { x: 1015, y: 647 }],
+    ['web-jump', { x: 894, y: 893 }, { x: 754, y: 894 }],
+    ['jump', { x: 977, y: 893 }, { x: 754, y: 894 }],
+  ]) {
+    const { bout, player } = encounter(readFootObstacles(map));
+    bout.enemies = [];
+    Object.assign(player, target);
+    const spider = new GiantSpiderAttacks(bout, from, SPIDER_ATTACKS, terrain);
+    assert.ok(spider.begin(kind, player));
+    let crossedAtHeight = false, peak = 0;
+    for (let ms = 0; ms < 5500 && spider.busy; ms += 10) {
+      bout.update(10, player);
+      spider.update(10, player);
+      peak = Math.max(peak, spider.lift);
+      if (terrain.low.trace(spider.point, spider.point, SPIDER_ATTACKS.footRadius).blocked) {
+        assert.ok(spider.lift >= SPIDER_ATTACKS.jump.height * .5);
+        crossedAtHeight = true;
+      }
+    }
+    assert.equal(spider.busy, false);
+    assert.equal(spider.lift, 0);
+    assert.equal(bout.space.trace(spider.point, spider.point, SPIDER_ATTACKS.footRadius).blocked, false);
+    if (target.x === 1015) {
+      assert.equal(crossedAtHeight, true);
+      assert.equal(spider.point.y, target.y - 3);
+      assert.equal(bout.playerHp, 100 - SPIDER_ATTACKS.jump.damage);
+    } else {
+      assert.equal(bout.playerHp, 100);
+      assert.ok(spider.point.x >= 889);
+      if (from.x === 894) {
+        assert.equal(peak, 0);
+        assert.equal(spider.impact, undefined);
+        assert.deepEqual(spider.point, from);
+      }
+    }
+  }
+});
+
+test('spider returns to its takeoff point when a temporary wall blocks its landing in flight', () => {
+  const { bout, player } = encounter();
+  const from = { x: 1040, y: 980 };
+  const spider = new GiantSpiderAttacks(bout, from);
+  Object.assign(player, { x: 1170, y: 983 });
+  assert.ok(spider.begin('jump', player));
+  spider.update(SPIDER_ATTACKS.jump.windup + 200, player);
+  bout.icePillar = { rect: { x: 1158, y: 945, width: 24, height: 75 } };
+  for (let ms = 0; ms < 2000 && spider.busy; ms += 10) spider.update(10, player);
+  assert.equal(spider.busy, false);
+  assert.equal(spider.warning, null);
+  assert.equal(spider.lift, 0);
+  assert.deepEqual(spider.point, from);
+  assert.equal(bout.playerHp, 100);
+});
+
+test('spider web traps spawn on hit, wall and range, slow feet on the same side and expire', () => {
   const wall = rectangleFootObstacle({ x: 972, y: 924, width: 14, height: 116 });
   const cfg = SPIDER_ATTACKS.web;
   for (const scenario of ['hit', 'wall', 'dodge']) {
@@ -142,14 +252,312 @@ test('spider web uses swept contact, respects walls, and clears its 60% slow on 
     assert.equal(spider.webbed, scenario === 'hit');
     assert.equal(bout.speedFactor, scenario === 'hit' ? 0.4 : 1);
     assert.equal(bout.playerHp, 100);
-    if (spider.webbed) {
-      assert.equal(bout.slowMs, 2000);
-      bout.update(1999, player);
-      assert.equal(bout.speedFactor, 0.4);
-      bout.update(1, player);
+    assert.equal(spider.traps.length, 1, scenario);
+    const [trap] = spider.traps;
+    assert.equal(trap.lifetime, 10000);
+    if (scenario === 'wall') {
+      assert.ok(Math.abs(trap.x - (986 + cfg.radius)) < 0.1);
+      Object.assign(player, { x: 967, y: trap.y });
+      bout.update(trap.warningMs, player);
       assert.equal(bout.speedFactor, 1);
-      assert.equal(spider.webbed, false);
+    } else if (scenario === 'dodge') {
+      assert.ok(Math.abs(Math.hypot(trap.x - 1014, trap.y - 962) - cfg.range) < 0.1);
     }
+    Object.assign(player, { x: trap.x, y: trap.y });
+    if (scenario !== 'wall') {
+      bout.update(trap.warningMs - 1, player);
+      assert.equal(bout.speedFactor, scenario === 'hit' ? 0.4 : 1);
+      bout.update(1, player);
+    } else bout.update(1, player);
+    assert.equal(bout.speedFactor, 0.28);
+    bout.update(2000, player);
+    player.y += 80;
+    bout.update(16, player);
+    assert.equal(bout.speedFactor, 1);
+    Object.assign(player, { x: trap.x, y: trap.y });
+    bout.update(trap.lifetime - trap.age - 1, player);
+    assert.equal(bout.speedFactor, 0.28);
+    bout.update(1, player);
+    assert.equal(bout.speedFactor, 1);
+    assert.equal(spider.traps.length, 0);
+  }
+});
+
+test('spider combo gives a direct web hit a narrow walking escape', () => {
+  for (const [reactionDelay, expectHit] of [[0, false], [180, true], [Infinity, true]]) {
+    const { bout, player } = encounter();
+    bout.enemies = [];
+    Object.assign(player, { x: 980, y: 982 });
+    const spider = new GiantSpiderAttacks(bout, { x: 1100, y: 982 });
+    assert.ok(spider.begin('web-jump', player));
+    let impactAt, warning;
+    for (let ms = 10; ms <= 4000 && !spider.impact; ms += 10) {
+      if (impactAt != null && ms - impactAt > reactionDelay) player.x -= PLAYER_SPEED * bout.speedFactor / 100;
+      bout.update(10, player);
+      spider.update(10, player);
+      if (impactAt == null && spider.traps.length) {
+        impactAt = ms;
+        assert.equal(spider.traps[0].x, player.x);
+        assert.equal(bout.speedFactor, SPIDER_ATTACKS.web.slowSpeed);
+      }
+      if (!warning && spider.warning) {
+        assert.equal(ms - impactAt, SPIDER_ATTACKS.combo.interval);
+        assert.equal(spider.attack.phase, 'windup');
+        assert.equal(spider.warning.x, player.x);
+        warning = { ...spider.warning };
+      }
+      if (spider.warning) assert.deepEqual(spider.warning, warning);
+    }
+    assert.ok(impactAt && warning && spider.impact);
+    assert.equal(bout.playerHp, expectHit ? 100 - SPIDER_ATTACKS.jump.damage : 100);
+    if (!expectHit) {
+      const feet = playerFeetBox(player);
+      const margin = spider.impact.x - (feet.x + feet.width) - SPIDER_ATTACKS.jump.radius;
+      assert.ok(margin > 0 && margin < 5, `escape margin ${margin}`);
+    }
+  }
+});
+
+test('spider combo follows a missed web or wall impact and clears a queued attack on exit', () => {
+  for (const scenario of ['dodge', 'wall', 'exit']) {
+    const wall = rectangleFootObstacle({ x: 972, y: 924, width: 14, height: 116 });
+    const { bout, player } = encounter(scenario === 'wall' ? [wall] : []);
+    bout.enemies = [];
+    const spider = new GiantSpiderAttacks(bout, { x: 1040, y: 982 });
+    Object.assign(player, { x: 910, y: 982 });
+    assert.ok(spider.begin('web-jump', player));
+    if (scenario === 'dodge') player.y += 75;
+    for (let ms = 0; ms < 3000 && spider.traps.length === 0; ms += 10) spider.update(10, player);
+    assert.equal(spider.traps.length, 1, scenario);
+    assert.equal(spider.webbed, scenario === 'exit');
+    assert.ok(spider.busy && !spider.warning);
+    if (scenario === 'exit') {
+      spider.destroy();
+      spider.update(2000, player);
+      assert.equal(spider.traps.length, 0);
+      assert.equal(spider.busy, false);
+      continue;
+    }
+    for (let ms = 0; ms < 2000 && !spider.impact; ms += 10) spider.update(10, player);
+    assert.ok(spider.impact, scenario);
+    if (scenario === 'wall') {
+      assert.equal(bout.playerHp, 100);
+      assert.ok(spider.point.x >= 986 + SPIDER_ATTACKS.footRadius);
+    }
+  }
+});
+
+test('spider barrage locks four shots at a time, reacts to a reversal and never stacks slow', () => {
+  const wall = rectangleFootObstacle({ x: 970, y: 920, width: 14, height: 125 });
+  for (const [scenario, target] of [
+    ['moving', { x: 905, y: 990 }],
+    ['wall', { x: 905, y: 990 }],
+    ['edge', { x: 1340, y: 1120 }],
+  ]) {
+    const { bout, player } = encounter(scenario === 'wall' ? [wall] : []);
+    bout.enemies = [];
+    Object.assign(player, target);
+    if (scenario === 'moving') player.body = { velocity: { x: 0, y: 128 } };
+    const spider = new GiantSpiderAttacks(bout, { x: 1060, y: 990 });
+    const { barrage } = SPIDER_ATTACKS;
+    assert.ok(spider.begin('barrage', player));
+    spider.update(barrage.windup - 1, player);
+    assert.equal(spider.projectiles.length, 0);
+    spider.update(1, player);
+    assert.equal(spider.projectiles.length, 1);
+    const locked = structuredClone(spider.attack.targets);
+    assert.equal(locked.length, 4);
+    const firstShot = spider.projectile;
+    const firstEnd = { ...firstShot.end };
+    if (scenario === 'moving') {
+      assert.deepEqual(locked[0].impact, target);
+      assert.ok(locked[1].impact.y > player.y + 110);
+      player.body.velocity.y = -128;
+    }
+    spider.update(barrage.interval * 4 + barrage.wavePause - 1, player);
+    assert.deepEqual(spider.attack.targets, locked);
+    assert.deepEqual(firstShot.end, firstEnd);
+    spider.update(1, player);
+    const second = spider.attack.targets.slice(4);
+    assert.equal(second.length, 4);
+    assert.deepEqual(spider.attack.targets.slice(0, 4), locked);
+    if (scenario === 'moving') assert.ok(second[0].impact.y < player.y - 100);
+    const impacts = spider.attack.targets.map(shot => shot.impact);
+    if (scenario !== 'wall') {
+      assert.equal(new Set(impacts.map(({ x, y }) => x + ',' + y)).size, 8);
+      assert.ok(impacts.every((p, i) => impacts.slice(i + 1).every(q => Math.hypot(q.x-p.x,q.y-p.y) > 24)));
+    }
+    for (let ms = 0; ms < 3000 && spider.busy; ms += 16) spider.update(16, player);
+    assert.equal(spider.busy, false);
+    assert.equal(spider.traps.length, 8);
+    assert.equal(spider.impact, undefined);
+    for (const trap of spider.traps) {
+      assert.equal(trap.radius, barrage.radius);
+      assert.equal(trap.lifetime, barrage.lifetime);
+      if (scenario === 'wall') assert.ok(!bout.space.trace(trap, trap).blocked && trap.x >= 984);
+    }
+    if (scenario !== 'wall') {
+      assert.deepEqual(spider.traps.map(({x,y})=>x+','+y).sort(), impacts.map(({x,y})=>x+','+y).sort());
+    }
+    const first = spider.traps[0];
+    bout.addArea('spider-web', spider.webSource, first);
+    Object.assign(player, first);
+    bout.update(first.warningMs, player);
+    assert.equal(bout.speedFactor, .28);
+    assert.equal(bout.playerHp, 100);
+    spider.destroy();
+    assert.equal(spider.traps.length, 0);
+    assert.equal(bout.speedFactor, 1);
+  }
+});
+
+test('spider AI uses real health and routes around the left Ruins column before attacking', () => {
+  const map = JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj', import.meta.url)));
+  const { bout, player } = encounter(readFootObstacles(map));
+  Object.assign(player, { x: 748, y: 890 });
+  const spider = new GiantSpiderAttacks(bout, { x: 933, y: 886 });
+  const fighter = new GiantSpiderAI(spider);
+  bout.enemies = [fighter];
+  assert.equal(fighter.enemy.hp, SPIDER_AI.hp);
+  for (let ms = 0; ms < 6000 && !spider.attack; ms += 16) {
+    const previous = { ...spider.point };
+    bout.update(16, player);
+    assert.equal(bout.space.trace(previous, spider.point, SPIDER_ATTACKS.footRadius).blocked, false);
+  }
+  assert.ok(spider.attack);
+  assert.ok(Math.hypot(spider.point.x-player.x,spider.point.y-player.y)<185);
+  assert.equal(bout.hitEnemy({ damage: 6 }, fighter, spider.point, player), 6);
+  assert.equal(fighter.enemy.hp, SPIDER_AI.hp - 6);
+  bout.hitEnemy({ damage: SPIDER_AI.hp }, fighter, spider.point, player);
+  assert.equal(fighter.finished, true);
+  assert.equal(spider.busy, false);
+  assert.equal(spider.traps.length, 0);
+});
+
+test('spider AI intercepts a steady runner and the fixed jump warning allows a dodge', () => {
+  for (const dodge of [false, true]) {
+    const { bout, player } = encounter();
+    Object.assign(player, { x: 875, y: 1035, body: { velocity: { x: 128, y: 0 } } });
+    const spider = new GiantSpiderAttacks(bout, { x: 790, y: 980 });
+    bout.enemies = [new GiantSpiderAI(spider)];
+    for (let ms = 0; ms < 2300 && !spider.impact; ms += 16) {
+      if (dodge && spider.warning) Object.assign(player.body.velocity, { x: 0, y: -128 });
+      player.x += player.body.velocity.x * .016;
+      player.y += player.body.velocity.y * .016;
+      bout.update(16, player);
+    }
+    assert.ok(spider.impact);
+    assert.equal(bout.playerHp, dodge ? 100 : 82);
+  }
+});
+
+test('spider AI leads a moving player with a fixed horizontal bite lane, which a reversal can escape', () => {
+  for (const dodge of [false, true]) {
+    const { bout, player } = encounter();
+    Object.assign(player, { x: 1010, y: 990, body: { velocity: { x: 0, y: 128 } } });
+    const spider = new GiantSpiderAttacks(bout, { x: 1052, y: 990 });
+    const fighter = new GiantSpiderAI(spider);
+    bout.enemies = [fighter];
+    const plan = fighter.planBite(player);
+    assert.ok(plan);
+    assert.ok(fighter.start('bite', player, plan));
+    const attack = spider.attack;
+    for (let ms = 0; ms < 850 && spider.attack === attack; ms += 16) {
+      if (dodge && ms >= 145) player.body.velocity.y = -128;
+      player.y += player.body.velocity.y * .016;
+      bout.update(16, player);
+      if (attack.phase === 'strike') {
+        assert.equal(spider.point.y, plan.align.y);
+        assert.equal(spider.facing, -1);
+      }
+    }
+    assert.equal(bout.playerHp, dodge ? 100 : 88);
+  }
+});
+
+test('spider AI circles stationary targets above and below it, including near the edge', () => {
+  for (const [x, y, dy] of [[1017, 1000, 57], [1017, 1000, -57], [1332, 1030, -57]]) {
+    const { bout, player } = encounter();
+    Object.assign(player, { x, y });
+    const spider = new GiantSpiderAttacks(bout, { x, y: y + dy });
+    bout.enemies = [new GiantSpiderAI(spider)];
+    for (let ms = 0; ms < 2500 && bout.playerHp === 100; ms += 16) bout.update(16, player);
+    assert.equal(bout.playerHp, 88);
+    assert.ok(Math.abs(spider.point.x - player.x) >= 35);
+    assert.equal(spider.facing, Math.sign(player.x - spider.point.x));
+  }
+});
+
+test('spider chase filters alternating horizontal steps but turns on a committed reversal', () => {
+  const { bout } = encounter();
+  const spider = new GiantSpiderAttacks(bout, { x: 1040, y: 982 });
+  const fighter = new GiantSpiderAI(spider);
+  for (let frame = 0; frame < 60; frame++) {
+    fighter.clock += 16;
+    fighter.faceMovement(frame % 2 ? 2 : -2);
+    assert.equal(spider.facing, -1);
+  }
+  for (let frame = 0; frame < 7; frame++) {
+    fighter.clock += 16;
+    fighter.faceMovement(2);
+  }
+  assert.equal(spider.facing, 1);
+  for (let frame = 0; frame < 7; frame++) {
+    fighter.clock += 16;
+    fighter.faceMovement(-2);
+  }
+  assert.equal(spider.facing, 1);
+  fighter.clock += SPIDER_AI.turnCooldownMs;
+  fighter.faceMovement(-2);
+  assert.equal(spider.facing, -1);
+});
+
+test('spider AI switches to Jump or Web when both lateral attack positions are blocked', () => {
+  const obstacles = [975, 1065].map(x =>
+    rectangleFootObstacle({ x, y: 1002, width: 40, height: 64 }));
+  for (const kind of ['jump', 'web']) {
+    const { bout, player } = encounter(obstacles);
+    Object.assign(player, { x: 1040, y: 1032 });
+    const spider = new GiantSpiderAttacks(bout, { x: 1040, y: 976 });
+    const fighter = new GiantSpiderAI(spider);
+    bout.enemies = [fighter];
+    bout.aiRandom = () => 0;
+    if (kind === 'web') fighter.cooldowns.jump = Infinity;
+    for (let ms = 0; ms < 1500 && !spider.attack; ms += 16) bout.update(16, player);
+    assert.equal(spider.attack?.kind, kind);
+  }
+});
+
+test('spider AI chains only when the target remains in reach and ends the combo after Bite', () => {
+  for (const [opening, expected, flee] of [
+    ['barrage', ['barrage', 'jump', 'bite'], false],
+    ['jump', ['jump', 'bite'], false],
+    ['web-jump', ['web', 'jump', 'bite'], false],
+    ['web-jump', ['web'], true],
+  ]) {
+    const { bout, player } = encounter();
+    Object.assign(player, { x: 980, y: 990 });
+    const spider = new GiantSpiderAttacks(bout, { x: 1120, y: 1040 });
+    const fighter = new GiantSpiderAI(spider);
+    bout.enemies = [fighter];
+    bout.aiRandom = () => 0;
+    if (opening === 'jump') bout.addArea('spider-web', spider.webSource, player);
+    assert.ok(fighter.start(opening, player));
+    if (opening === 'jump') {
+      assert.deepEqual(spider.warning, spider.attack.landing);
+      assert.ok(spider.jumpConfig.flight > spider.config.jump.flight);
+    }
+    const seen = [];
+    for (let ms = 0; ms < 9000; ms += 16) {
+      if (flee && spider.traps.length) Object.assign(player, { x: 730, y: 900 });
+      const current = spider.attack?.kind;
+      if (current && seen.at(-1) !== current) seen.push(current);
+      if (!current && !spider.busy && !fighter.followUp) break;
+      bout.update(16, player);
+    }
+    assert.deepEqual(seen, expected, opening);
+    assert.equal(bout.playerHp, flee ? 100 : 70, opening);
+    assert.equal(spider.busy, false);
   }
 });
 

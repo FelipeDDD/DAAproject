@@ -62,7 +62,11 @@ export class LargeSwampScene extends SwampScene {
       if (!body.enable || !body.moves) return;
       const start = {x:body.prev.x + body.halfWidth,y:body.prev.y + body.halfHeight};
       const end = body.center;
-      const position=this.passageCollision.resolve(start,end,this.miniArenaClosed,this.southExitOpen,this.swampRun?.trailOpen);
+      const resolveMap=target=>this.passageCollision.resolve(start,target,
+        this.miniArenaClosed,this.southExitOpen,this.swampRun?.trailOpen);
+      let position=resolveMap(end);
+      const spiderStep=this.ruinsLich?.spiderPreview?.resolvePlayerStep(start,position,world.bounds,FOOT_RADIUS);
+      if (spiderStep && spiderStep!==position) position=resolveMap(spiderStep);
       if (Math.abs(position.x - end.x) + Math.abs(position.y - end.y) < 1e-8) return;
       // Phaser places the sprite in postUpdate. Correct the current step only.
       body.position.set(position.x - body.halfWidth,position.y - body.halfHeight);
@@ -166,16 +170,17 @@ export class LargeSwampScene extends SwampScene {
       select.add(new Option('Prototype optimized','optimized'));
       select.add(new Option('Prototype debug','debug'));
     }
-    let ruinsOcclusion, ruinsVisible;
+    overlay.setVisible(false);
+    let ruinsOcclusion, manualVisible, blockSorted;
     this.syncRuinsOverlay=()=>{
       const lich=this.ruinsLich;
       const manual=select.value==='manual';
-      const active=manual&&Boolean(lich?.stephen||lich?.stephenScene);
-      overlay.setVisible(manual&&!active);
-      if (active===ruinsVisible) return;
-      if (active) ruinsOcclusion??=createRuinsOcclusion(this,`${this.mapKey}-image-layer-${background.id}`,overlay);
-      ruinsOcclusion?.setVisible(active);
-      ruinsVisible=active;
+      const sortBlock=manual&&Boolean(lich?.stephen||lich?.stephenScene||lich?.spiderPreview);
+      if (manual===manualVisible&&sortBlock===blockSorted) return;
+      if (manual) ruinsOcclusion??=createRuinsOcclusion(this,`${this.mapKey}-image-layer-${background.id}`,overlay);
+      ruinsOcclusion?.setVisible(manual,sortBlock);
+      manualVisible=manual;
+      blockSorted=sortBlock;
     };
     this.events.once('shutdown',()=>{
       ruinsOcclusion?.destroy();

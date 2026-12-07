@@ -1,6 +1,7 @@
 import { node } from '../ui/GameMenuModal.js';
 import { STEPHEN_HEIGHTS, stephenVisual } from './LichStephenScenes.js';
 import { spiderWalkModes, spiderWalkSettings } from './GiantSpiderPreview.js';
+import { SPIDER_AI } from './GiantSpiderAI.js';
 
 const swamp = 'swamp-v3-large';
 const maps = new Set(['school', 'outside', 'office2', 'office3', 'secret-path', 'swamp', swamp]);
@@ -56,11 +57,22 @@ export class LichDevTools {
     const spiderControls = node(doc, 'div', 'lich-dev-actions');
     spiderControls.hidden = true;
     const attackRow = node(doc, 'div', '');
-    Object.assign(attackRow.style, { display: 'flex', gap: '4px' });
-    const attackButtons = ['Bite', 'Jump', 'Web'].map(label => button(label, () =>
-      scene.ruinsLich?.spiderPreview?.startAttack(label.toLowerCase(), scene.player) ?? false,
-    attackRow, label === 'Bite' ? 'Move closer to the spider, with no wall between you.' : practiceMessage));
+    Object.assign(attackRow.style, { display: 'flex', gap: '4px', flexWrap: 'wrap' });
+    const attackButtons = [['Bite','bite'], ['Jump','jump'], ['Web','web'],
+      ['Web + Jump','web-jump'], ['Web Barrage','barrage']].map(([label, kind]) => button(label, () =>
+      scene.ruinsLich?.spiderPreview?.startAttack(kind, scene.player) ?? false,
+    attackRow, label === 'Bite' ? 'Stand to the left or right of the spider. It uses another attack if the bite cannot line up.' : practiceMessage));
     spiderControls.append(attackRow);
+    const aiLabel = node(doc, 'label', '', 'Enable spider AI ');
+    const ai = node(doc, 'input', '');
+    ai.type = 'checkbox';
+    ai.onchange = () => {
+      scene.ruinsLich?.spiderPreview?.setAI(ai.checked);
+      doc.getElementById('game')?.focus({preventScroll: true});
+    };
+    aiLabel.append(ai);
+    spiderControls.append(aiLabel);
+    spiderControls.append(node(doc, 'small', '', 'AI chase: ' + SPIDER_AI.speed + ' px/s'));
     const frameLabel = node(doc, 'label', '', 'Walk cycle ');
     const frames = node(doc, 'select', '');
     frames.style.width = '100%';
@@ -76,10 +88,12 @@ export class LichDevTools {
     };
     frameLabel.append(frames);
     spiderControls.append(frameLabel);
-    for (const [label, key, min, max] of [['8-frame FPS ', 'fps', 1, 24], ['Speed (px/s) ', 'speed', 10, 160]]) {
+    let previewSpeed;
+    for (const [label, key, min, max] of [['8-frame FPS ', 'fps', 1, 24], ['Walk preview speed (px/s) ', 'speed', 10, 160]]) {
       const field = node(doc, 'label', '', label);
       const input = node(doc, 'input', '');
       Object.assign(input, {type: 'number', min, max, value: spiderWalkSettings[key]});
+      if (key === 'speed') previewSpeed = input;
       input.style.width = '5em';
       input.onchange = () => {
         if (input.valueAsNumber >= min && input.valueAsNumber <= max) spiderWalkSettings[key] = input.valueAsNumber;
@@ -112,7 +126,11 @@ export class LichDevTools {
       setDisabled(this.skulls, Boolean(lich?.introducing || lich?.actor?.formation || lich?.actor?.phaseFour));
       setDisabled(this.skullsV2, Boolean(this.skulls.disabled || lich?.stephen));
       const spiderActive = Boolean(lich?.spiderPreview);
-      for (const control of attackButtons) setDisabled(control, Boolean(lich?.spiderPreview?.attacks?.busy));
+      const fighter = lich?.spiderPreview?.fighter;
+      ai.checked = Boolean(fighter?.enabled);
+      setDisabled(ai, Boolean(fighter?.finished));
+      setDisabled(previewSpeed, Boolean(lich?.spiderPreview?.attacks));
+      for (const control of attackButtons) setDisabled(control, Boolean(lich?.spiderPreview?.attacks?.busy || fighter?.finished));
       if (spiderControls.hidden === spiderActive) {
         spiderControls.hidden = !spiderActive;
         this.spider.textContent = spiderActive ? 'Restart spider walk' : 'Test giant spider walk';

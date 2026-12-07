@@ -143,6 +143,7 @@ export class ForgottenRuinsLich {
       run.openPendingChoice();
       return false;
     }
+    const restartSpiderAI = phase === 'spider' && this.spiderPreview?.fighter?.enabled;
     this.clearEncounter();
     this.practice.bout.reset([]);
     this.practice.reactions.clear();
@@ -152,6 +153,7 @@ export class ForgottenRuinsLich {
     if (phase === 'spider') {
       this.practice.bout.started = true;
       this.spiderPreview = new GiantSpiderPreview(this.scene, this.practice.bout);
+      if (restartSpiderAI) this.spiderPreview.setAI(true);
     } else if (phase === 1) {
       this.stageReveal();
       this.startSummoning();
@@ -371,6 +373,7 @@ export class ForgottenRuinsLich {
 
   reactionSprite(actor) {
     if (!actor) return null;
+    if (actor === this.spiderPreview?.fighter) return this.spiderPreview.sprite;
     if (actor === this.actor) return this.sprite;
     if (actor === this.stephen?.actor) return this.stephen.view.body;
     if (this.batViews.has(actor)) return this.batViews.get(actor).body;

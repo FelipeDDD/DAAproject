@@ -7,6 +7,7 @@ export const AREAS={
   'toxic-bloom':{radius:25,squash:0.76,lifetime:5000,interval:1000},
   sporecap:{radius:32,squash:0.76,lifetime:5900,damage:12,burstMs:1000},
   ice:{radius:35,squash:0.65,lifetime:deathAreaMs,speed:0.45},
+  'spider-web':{radius:60,squash:0.72,lifetime:10000,warningMs:460,speed:0.28},
   unstable:{radius:49,squash:0.65,lifetime:deathAreaMs,interval:600,damage:9},
   electric:{radius:25,squash:0.65,lifetime:deathAreaMs,interval:1300,stunMs:500},
 };
@@ -21,6 +22,10 @@ export function updateArea(area,dt,player,bout){
   area.age+=activeMs;
   const inside=Math.hypot(player.x-area.x,(player.y-area.y)/area.squash)<=area.radius&&
     (!bout.space||bout.clearLine(area,player));
+  if(area.kind==='spider-web'){
+    area.contact=inside;
+    return;
+  }
   if(inside){
     if(area.kind==='sporecap'){
       if(area.triggeredAt===undefined){
