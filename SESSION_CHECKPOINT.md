@@ -1,5 +1,20 @@
 # Checkpoint de continuidade — 07/12/2026
 
+## Concluído
+
+- **Flying Skulls V2.** 48 caveiras em 12 levas dinâmicas. Cada leva trava as trajetórias ao mostrar o aviso. A fase 4 repete o ciclo com pausa de 1,5 s.
+- **Lich, fase 4.** Começa após a saída de Stephen, com diálogos e 23 s de sobrevivência. Até cinco morcegos vivos acompanham as caveiras. O encerramento limpa as ameaças, apresenta a fala final e deixa o gancho para a fase 5. Atalho **TP Lich — Phase 4**.
+- **Giant Spider dourada.** A caminhada original de 8 quadros é a preferida e permanece como padrão. A variante Refined fica disponível no seletor DEV. **Lich Lord DEV → Test giant spider walk** abre a arena isolada com **Bite**, **Jump** e **Web**. Os sprites usados pelo jogo estão em `src/swamp/dev-art/`. As fontes, poses e prévias para revisão estão em `assets-drafts/`.
+- **Validação.** Passaram 107 testes focados, `npm run build` e `git diff --check`. No Chrome, o teste automatizado confirmou os ataques, o bloqueio pelo pilar, a expiração do Slow e a limpeza em **Return to run** e no reset.
+
+## Pendente
+
+- Fazer o playtest manual de **Bite**, **Jump** e **Web** no PC de casa e ajustar animações, VFX e balanceamento conforme o resultado.
+- Implementar a IA de combate da aranha e integrá-la à fase 5 do Lich, ainda pendente. Ideia narrativa aprovada — o Lich descobre que o cajado estava em *Safe Mode*.
+- Polir os avisos visuais de ataque dos morcegos, do Stephen e de outros inimigos.
+
+## Registro anterior — 07/12/2026, até a fase 3
+
 - **Intro do Lich.** **Continue (Space)** completa a fala ou avança o card. Após concluir a intro uma vez no navegador, **Skip to fight** reabre a última fala, que ainda precisa ser confirmada. A primeira invocação traz a mini slime funcional.
 - **Fase 2.** Aos 90% de HP, os cut-ins automáticos levam à invocação do gato. Ele fica na arena como personagem inofensivo. Depois das reações, dois cut-ins introduzem as ondas de caveiras, que se repetem junto dos ataques normais até os 80%.
 - **Fase 3.** Aos 80%, cut-ins e conjuração apresentam Stephen. Ele contorna paredes, pilares e o bloco central com a colisão real da cadeira. Começa com seis placas, perde uma por batida forte ou golpe direto durante reparo e deixa duas trilhas de fogo no chão durante o turbo com duas placas ou menos. As faixas contínuas de Campfire são visuais entre as áreas de dano existentes. Os propulsores usam o Flamethrower da PixelFX nas últimas placas.

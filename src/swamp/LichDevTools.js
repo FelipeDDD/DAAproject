@@ -1,8 +1,10 @@
 import { node } from '../ui/GameMenuModal.js';
 import { STEPHEN_HEIGHTS, stephenVisual } from './LichStephenScenes.js';
+import { spiderWalkModes, spiderWalkSettings } from './GiantSpiderPreview.js';
 
 const swamp = 'swamp-v3-large';
 const maps = new Set(['school', 'outside', 'office2', 'office3', 'secret-path', 'swamp', swamp]);
+const practiceMessage = 'Finish the current activity before starting Lich practice.';
 export const supportsLichDevTools = (env, mapKey) => env?.DEV === true && maps.has(mapKey);
 
 export class LichDevTools {
@@ -14,22 +16,24 @@ export class LichDevTools {
     this.root.open = Boolean(arrival.lichPracticePhase);
     this.root.append(node(doc, 'summary', '', 'Lich Lord DEV'));
     const actions = node(doc, 'div', 'lich-dev-actions');
-    const button = (label, action) => {
+    const button = (label, action, parent = actions, failureMessage = practiceMessage) => {
       const control = node(doc, 'button', '', label);
       control.type = 'button';
       control.onclick = () => {
         this.status.hidden = action() !== false;
+        if (!this.status.hidden) this.status.textContent = failureMessage;
         if (scene.input.enabled && !doc.querySelector('dialog:modal')) {
           doc.getElementById('game')?.focus({preventScroll: true});
         }
         this.refresh();
       };
-      actions.append(control);
+      parent.append(control);
       return control;
     };
     button('TP Lich — Phase 1', () => this.teleport(1));
     button('TP Lich — Phase 2', () => this.teleport(2));
     button('TP Lich — Phase 3', () => this.teleport(3));
+    button('TP Lich — Phase 4', () => this.teleport(4));
     const heightLabel = node(doc, 'label', '', 'Stephen height (px) ');
     const height = node(doc, 'select', '');
     height.append(...STEPHEN_HEIGHTS.map(value => node(doc, 'option', '', String(value))));
@@ -42,11 +46,50 @@ export class LichDevTools {
     actions.append(heightLabel);
     this.skulls = button('Test skull waves', () => scene.mapKey === swamp
       ? scene.ruinsLich?.startSkullWaves() : this.teleport('skulls'));
+    this.skullsV2 = button('Test skull waves V2', () => scene.mapKey === swamp
+      ? scene.ruinsLich?.startSkullWaves('skulls-v2') : this.teleport('skulls-v2'));
     this.next = button('Next Phase (DEV)', () => scene.ruinsLich?.nextPhase());
     this.damage = button('Damage Lich (DEV)', () => scene.ruinsLich?.damageBoss());
     this.damage.title = 'Apply 10 HP of damage to the Lich';
     this.skip = button('Skip Scene (DEV)', () => scene.ruinsLich?.skipScene());
-    this.status = node(doc, 'small', '', 'Finish the current activity before starting Lich practice.');
+    this.spider = button('Test giant spider walk', () => this.teleport('spider'));
+    const spiderControls = node(doc, 'div', 'lich-dev-actions');
+    spiderControls.hidden = true;
+    const attackRow = node(doc, 'div', '');
+    Object.assign(attackRow.style, { display: 'flex', gap: '4px' });
+    const attackButtons = ['Bite', 'Jump', 'Web'].map(label => button(label, () =>
+      scene.ruinsLich?.spiderPreview?.startAttack(label.toLowerCase(), scene.player) ?? false,
+    attackRow, label === 'Bite' ? 'Move closer to the spider, with no wall between you.' : practiceMessage));
+    spiderControls.append(attackRow);
+    const frameLabel = node(doc, 'label', '', 'Walk cycle ');
+    const frames = node(doc, 'select', '');
+    frames.style.width = '100%';
+    for (const [value, { label }] of Object.entries(spiderWalkModes)) {
+      const option = node(doc, 'option', '', label);
+      option.value = value;
+      frames.append(option);
+    }
+    frames.value = spiderWalkSettings.mode;
+    frames.onchange = () => {
+      spiderWalkSettings.mode = frames.value;
+      doc.getElementById('game')?.focus({preventScroll: true});
+    };
+    frameLabel.append(frames);
+    spiderControls.append(frameLabel);
+    for (const [label, key, min, max] of [['8-frame FPS ', 'fps', 1, 24], ['Speed (px/s) ', 'speed', 10, 160]]) {
+      const field = node(doc, 'label', '', label);
+      const input = node(doc, 'input', '');
+      Object.assign(input, {type: 'number', min, max, value: spiderWalkSettings[key]});
+      input.style.width = '5em';
+      input.onchange = () => {
+        if (input.valueAsNumber >= min && input.valueAsNumber <= max) spiderWalkSettings[key] = input.valueAsNumber;
+        input.value = String(spiderWalkSettings[key]);
+      };
+      field.append(input);
+      spiderControls.append(field);
+    }
+    actions.append(spiderControls);
+    this.status = node(doc, 'small', '', practiceMessage);
     this.status.setAttribute('role', 'status');
     this.status.hidden = true;
     this.root.append(actions, this.status);
@@ -66,7 +109,14 @@ export class LichDevTools {
       setDisabled(this.next, !(lich?.canHitBoss && lich.actor.nextPhaseHp != null));
       setDisabled(this.damage, !lich?.canHitBoss);
       setDisabled(this.skip, !lich?.introducing);
-      setDisabled(this.skulls, Boolean(lich?.introducing || lich?.actor?.formation));
+      setDisabled(this.skulls, Boolean(lich?.introducing || lich?.actor?.formation || lich?.actor?.phaseFour));
+      setDisabled(this.skullsV2, Boolean(this.skulls.disabled || lich?.stephen));
+      const spiderActive = Boolean(lich?.spiderPreview);
+      for (const control of attackButtons) setDisabled(control, Boolean(lich?.spiderPreview?.attacks?.busy));
+      if (spiderControls.hidden === spiderActive) {
+        spiderControls.hidden = !spiderActive;
+        this.spider.textContent = spiderActive ? 'Restart spider walk' : 'Test giant spider walk';
+      }
     };
     scene.events.on('postupdate', this.refresh);
     mount();

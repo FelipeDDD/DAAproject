@@ -1,7 +1,8 @@
 import { CombatEnemy } from '../vfx/lab/combatEnemy.js';
-import { toward, boxCenter, playerBox, playerFeetBox, circleTouchesBox } from '../vfx/lab/combatGeometry.js';
+import { toward, boxCenter, playerBox, playerFeetBox, circleTouchesBox, clamp } from '../vfx/lab/combatGeometry.js';
 import { LICH_DEATH_MS, LICH_LORD_SCALE, lichClips } from './lichLordArt.js';
-import { insideStephenArena } from './lichStephen.js';
+import { STEPHEN, insideStephenArena } from './lichStephen.js';
+import { LichPhaseFour } from './lichPhaseFour.js';
 
 export const LICH_HOME = { x: 1040, y: 890 };
 export const LICH_COMBAT = {
@@ -30,10 +31,97 @@ export const SKULL_FORMATION = {
   ],
 };
 
+export const SKULL_FORMATION_V2 = {
+  speed: SKULL_FORMATION.speed, warning: SKULL_FORMATION.warning,
+  radius: SKULL_FORMATION.radius, damage: SKULL_FORMATION.damage,
+  arena: STEPHEN.arena, topInset: 8, bottomInset: 28, visualScale: 1.25,
+  // The Ruins narrow past the diagonal block to the north, and taper again
+  // at the south stairs. These probes are on the arena side of those walls.
+  entrances: [
+    {untilY: 610, left: 1040, right: 1040},
+    {untilY: 675, left: 900, right: 1160},
+    {fromY: 1030, left: 900, right: 1180},
+  ],
+  spectralWindow: {start: 10700, end: 12100},
+  // Each batch snapshots Felipe on its first warning. Each lane specifies
+  // the warning delay, side, and Y offset from the centre of his hurtbox.
+  batches: [
+    // Siege (12).
+    {at: 0, lanes: [
+      [0, 'left', 0], [160, 'right', 84], [340, 'left', -84], [510, 'right', 180],
+    ]},
+    {at: 980, rimShift: 38, lanes: [
+      [0, 'right', 0], [205, 'left', -88], [360, 'right', -182], [550, 'left', 92],
+    ]},
+    {at: 2100, lanes: [
+      [0, 'left', -40], [135, 'right', 52], [350, 'right', 144], [480, 'left', -148],
+    ]},
+    // Repositioning (16).
+    {at: 3400, rimShift: 41, lanes: [
+      [0, 'right', 0], [145, 'left', 80], [330, 'right', -104], [550, 'left', -210],
+    ]},
+    {at: 4450, lanes: [
+      [0, 'left', 0], [185, 'right', -80], [330, 'left', 118], [530, 'right', 220],
+    ]},
+    {at: 5670, rimShift: 34, lanes: [
+      [0, 'right', 34], [160, 'left', -58], [290, 'left', 130], [520, 'right', -168],
+    ]},
+    {at: 6870, lanes: [
+      [0, 'left', 0], [165, 'right', 94], [360, 'right', -96], [580, 'left', 212],
+    ]},
+    // Final pressure (20).
+    {at: 8110, rimShift: 38, lanes: [
+      [0, 'right', 0], [155, 'left', -84], [315, 'left', 94], [520, 'right', -198],
+    ]},
+    {at: 9200, lanes: [
+      [0, 'left', -45], [155, 'right', 46], [310, 'right', 150], [485, 'left', -163],
+    ]},
+    {at: 10380, rimShift: 40, lanes: [
+      [0, 'right', 0], [155, 'left', 102], [345, 'right', -80], [525, 'left', 216],
+    ]},
+    {at: 11600, lanes: [
+      [0, 'left', 0], [185, 'right', -94], [290, 'left', 100], [505, 'right', -222],
+    ]},
+    {at: 12850, rimShift: 36, lanes: [
+      [0, 'right', 38], [130, 'left', -57], [350, 'left', 143], [530, 'right', -171],
+    ]},
+  ],
+};
+
 const skullSides = [
   {key: 'left', dir: 1, probeX: 765},
   {key: 'right', dir: -1, probeX: 1300},
 ];
+
+function lockSkullBatch(formation, batch, player, space) {
+  const {arena, radius, topInset, bottomInset, entrances, warning, distance} = formation;
+  // Alternate which part of the rim is covered, so the gap next to the
+  // boundary lane moves even when Felipe holds still against a wall.
+  const rimShift = batch.rimShift ?? 0;
+  const minY = arena.top + topInset + rimShift;
+  const maxY = arena.bottom - bottomInset - rimShift;
+  const offsets = batch.lanes.map(([, , offset]) => offset);
+  const targetY = boxCenter(playerBox(player)).y;
+  // Shift the whole pattern by the rim, preserving the gaps between lanes.
+  const anchor = clamp(targetY, minY - Math.min(...offsets), maxY - Math.max(...offsets));
+  for (const [delay, key, offset] of batch.lanes) {
+    const side = skullSides.find(side => side.key === key);
+    const y = anchor + offset;
+    const entrance = entrances.find(({fromY = -Infinity, untilY = Infinity}) => y >= fromY && y < untilY);
+    const probe = entrance?.[key] ?? side.probeX;
+    let probeX = probe;
+    // Narrow parts of the room can put the regular entrance probe in a wall.
+    // Pick the first clear point inward, before tracing back toward the edge.
+    while (Math.abs(probeX - probe) < 64 &&
+      space.trace({x:probeX,y},{x:probeX,y},radius).blocked) probeX += side.dir * 8;
+    const start = LICH_HOME.x - side.dir * distance;
+    const edge = space.trace({x:probeX,y},{x:start,y},radius).point.x;
+    const entryX = clamp(edge,arena.left+radius,arena.right-radius) + side.dir;
+    formation.entries.push({at: batch.at + warning + delay, lanes: [{
+      ...side, y, probeX: entryX, start, entryX,
+    }]});
+  }
+}
 
 // Probe outwards from the floor between each side wall and its first pillar.
 // The approach from beyond the camera is visual until the skull enters the room.
@@ -51,14 +139,14 @@ class LichCombatant extends CombatEnemy {
   }
 
   shouldEndEncounter(player, practice) {
-    const inStephenArena=this.nextPhase?.departure==='stephen'&&insideStephenArena(player);
+    const inRuinsArena=(this.nextPhase?.departure==='stephen'||this.phaseFour)&&insideStephenArena(player);
     return !this.bout.playerHp || !this.bout.enemies.includes(this) ||
-      (!practice && !inStephenArena && dist(player, LICH_HOME) > LICH_COMBAT.leash);
+      (!practice && !inRuinsArena && dist(player, LICH_HOME) > LICH_COMBAT.leash);
   }
 
   adjustIncomingDamage(damage, {periodic} = {}) {
     const next = this.nextPhase;
-    if (next?.departure==='stephen') {
+    if (this.phaseFour || next?.departure==='stephen') {
       if (!periodic) this.onWardBlock?.();
       return 0;
     }
@@ -101,6 +189,15 @@ class LichCombatant extends CombatEnemy {
     this.cooldown = LICH_COMBAT.recoveryMs;
   }
 
+  beginPhaseFour() {
+    this.finishPhase();
+    this.phaseIndex=LICH_COMBAT.phases.length;
+    this.combatSuspended=this.bout.suspended=false;
+    this.stop();
+    this.cooldown=0;
+    this.phaseFour=new LichPhaseFour(this,SKULL_FORMATION_V2);
+  }
+
   updateSkullPressure(dt, view) {
     if (!LICH_COMBAT.phases[this.phaseIndex - 1]?.skullPressure || this.bout.suspended || this.formation) return;
     this.skullDelay -= dt;
@@ -115,14 +212,14 @@ class LichCombatant extends CombatEnemy {
     // the centre together, even when the camera is following Felipe off-centre.
     const distance = Math.max(LICH_HOME.x - 610, 1450 - LICH_HOME.x,
       LICH_HOME.x - view.left + 24, view.right - LICH_HOME.x + 24);
-    const entries = settings.waves.flatMap(({at, entries}) =>
+    const entries = settings.waves?.flatMap(({at, entries}) =>
       entries.map(({offset, ...lanes}) => ({
         at: settings.warning + at + offset,
         lanes: skullSides.flatMap(side => (lanes[side.key] ?? []).map(y => ({
           ...side, y, start: LICH_HOME.x - side.dir * distance,
         }))),
-      }))).sort((a, b) => a.at - b.at);
-    this.formation={...settings,entries,age:0,next:0};
+      }))).sort((a, b) => a.at - b.at) ?? [];
+    this.formation={...settings,entries,distance,age:0,next:0,nextBatch:0};
     return true;
   }
 
@@ -132,22 +229,25 @@ class LichCombatant extends CombatEnemy {
     return f.entries.slice(f.next).filter(entry => f.age >= entry.at - f.warning).flatMap(entry => entry.lanes);
   }
 
-  advanceFormation(dt) {
+  advanceFormation(dt, player) {
     const f=this.formation;
     if(!f)return;
     f.age+=dt;
+    while (f.batches?.[f.nextBatch]?.at <= f.age) {
+      lockSkullBatch(f, f.batches[f.nextBatch++], player, this.bout.space);
+    }
     while (f.entries[f.next]?.at <= f.age) {
-      for (const {dir, probeX, y, start} of f.entries[f.next].lanes) {
+      for (const {dir, probeX, y, start, entryX: lockedEntry} of f.entries[f.next].lanes) {
         const inside={x:probeX,y};
-        const edge=this.bout.space.trace(inside,{x:start,y},f.radius).point.x;
-        const entryX=edge+dir;
+        const entryX=lockedEntry??this.bout.space.trace(inside,{x:start,y},f.radius).point.x+dir;
         this.shots.push({kind:'skull',special:true,x:start,y,entryX,angle:dir===1?0:Math.PI,
-          speed:f.speed,radius:f.radius,damage:f.damage,elapsed:0,
+          speed:f.speed,radius:f.radius,damage:f.damage,visualScale:f.visualScale,elapsed:0,
           lifetime:(Math.abs(start-LICH_HOME.x)+440)*1000/f.speed});
       }
       f.next++;
     }
-    if (f.next === f.entries.length && !this.shots.some(s => s.kind === 'skull')) {
+    if ((!f.batches || f.nextBatch === f.batches.length) &&
+      f.next === f.entries.length && !this.shots.some(s => s.kind === 'skull')) {
       this.formation = null;
     }
   }
@@ -171,6 +271,7 @@ class LichCombatant extends CombatEnemy {
   stop(){
     super.stop();
     this.formation=null;
+    this.phaseFour?.clearBats();
   }
 }
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -186,7 +287,7 @@ export function lichFrame(actor) {
 
 function updateLich(actor, player, dt) {
   const {enemy} = actor;
-  actor.advanceFormation(dt);
+  actor.advanceFormation(dt, player);
   if (dist(player, LICH_HOME)>LICH_COMBAT.leash) return;
   if (actor.attack) {
     const attack = actor.attack, cfg = LICH_COMBAT[attack.kind], clip = lichClips[attack.kind];
@@ -208,6 +309,17 @@ function updateLich(actor, player, dt) {
   if (actor.cooldown) return;
   const distance=dist(enemy,player);
   actor.direction=facing(player.x-enemy.x,player.y-enemy.y);
+  if(actor.phaseFour)return;
+  const formation=actor.formation;
+  if (formation?.batches) {
+    const window=formation.spectralWindow;
+    if (!formation.spectralCast && window && formation.age>=window.start && formation.age<window.end &&
+      distance<=LICH_COMBAT.special.reach && actor.canContact(player)) {
+      formation.spectralCast=true;
+      startLichAttack(actor,player,'special');
+    }
+    return;
+  }
   const {spectralReach}=actor;
   const kind=spectralReach?'special':sequence[actor.attackIndex], cfg=LICH_COMBAT[kind];
   if (distance>(spectralReach??cfg.reach) || !actor.canContact(player)) {
@@ -219,6 +331,12 @@ function updateLich(actor, player, dt) {
     actor.moveGround(actor.terrain.move(enemy,toward(enemy,player,dt*LICH_COMBAT.speed/1000)));
     return;
   }
+  startLichAttack(actor, player, kind);
+  if (!spectralReach) actor.attackIndex=(actor.attackIndex+1)%sequence.length;
+}
+
+function startLichAttack(actor, player, kind) {
+  const {enemy}=actor, cfg=LICH_COMBAT[kind];
   const [dx,dy]=vectors[actor.direction];
   const to=kind==='special'?boxCenter(playerBox(player)):{x:enemy.x+dx*(cfg.offset??0),y:enemy.y+dy*(cfg.offset??0)};
   actor.windup(kind,to,0);
@@ -226,7 +344,6 @@ function updateLich(actor, player, dt) {
     const [x,y]=releasePixel[actor.direction];
     actor.attack.hand={x:enemy.x+(x-32)*LICH_LORD_SCALE,y:enemy.y+(y-56)*LICH_LORD_SCALE};
   }
-  if (!spectralReach) actor.attackIndex=(actor.attackIndex+1)%sequence.length;
 }
 
 export function createLichCombat(bout,terrain) {

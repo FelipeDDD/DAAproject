@@ -1,10 +1,10 @@
 import { createLichLordSprite } from './lichLordArt.js';
-import { createLichCombat, LICH_COMBAT, LICH_HOME, lichFrame, SKULL_FORMATION } from './lichCombat.js';
+import { createLichCombat, LICH_COMBAT, LICH_HOME, lichFrame, SKULL_FORMATION, SKULL_FORMATION_V2 } from './lichCombat.js';
 import { LichAttackEffects } from './LichAttackEffects.js';
 import { LichIntro } from './LichIntro.js';
 import { TargetReactions } from '../vfx/lab/targetReactions.js';
 import { CombatBout } from '../vfx/lab/CombatBout.js';
-import { LichFirstSummoning } from './LichFirstSummoning.js';
+import { LichFirstSummoning, summoningView } from './LichFirstSummoning.js';
 import { LichCatSummoning } from './LichCatSummoning.js';
 import { LichArenaCat } from './LichArenaCat.js';
 import { LICH_CUT_INS, LichPhaseCutIn } from './LichPhaseCutIn.js';
@@ -13,6 +13,8 @@ import { swampMiniSlimeFrame } from './SwampCritterPreview.js';
 import { SheetSequence } from '../vfx/lab/SheetSequence.js';
 import { createStephenCombat, STEPHEN } from './lichStephen.js';
 import { LichStephenDeparture, LichStephenSummoning, StephenCombatDialogue } from './LichStephenScenes.js';
+import { LichBatView, LichPhaseFourDialogue, LichPhaseFourIntro } from './LichPhaseFourView.js';
+import { GiantSpiderPreview } from './GiantSpiderPreview.js';
 import './lichIntro.css';
 
 const phaseShift = 'lich_lord_phase2_phase_shift_down';
@@ -23,6 +25,7 @@ const phaseThreeArt = import.meta.glob('./phase3-art/*.png',{eager:true,query:'?
 export class ForgottenRuinsLich {
   constructor(scene, editorControls) {
     this.scene = scene;
+    this.batViews = new Map();
     this.intro = new LichIntro({scene});
     this.cancelIntro = () => {
       if(this.practice)this.leavePractice({resume:false});
@@ -81,10 +84,13 @@ export class ForgottenRuinsLich {
   }
 
   get introducing() {
-    return this.intro.active || Boolean(this.summoning || this.actor?.pendingPhase);
+    return this.intro.active || Boolean(this.summoning || this.actor?.pendingPhase || this.phaseFourIntro);
   }
 
-  get canHitBoss() { return Boolean(this.actor && !this.actor.finished && !this.introducing); }
+  get canHitBoss() {
+    return Boolean(this.actor && !this.actor.finished && !this.introducing &&
+      (!this.actor.phaseFour || this.actor.phaseFour.state==='combat'));
+  }
 
   nextPhase() {
     return this.canHitBoss && this.actor.crossNextThreshold(this.scene.player);
@@ -96,6 +102,10 @@ export class ForgottenRuinsLich {
 
   skipScene() {
     if (this.intro.active) return this.intro.complete();
+    if (this.phaseFourIntro) {
+      this.finishPhaseFourIntro();
+      return true;
+    }
     if (this.summoning) {
       this.finishSummoning();
       return true;
@@ -123,7 +133,7 @@ export class ForgottenRuinsLich {
   }
 
   startPracticePhase(phase) {
-    if (!import.meta.env.DEV || ![1,2,3,'skulls'].includes(phase)) return false;
+    if (!import.meta.env.DEV || ![1,2,3,4,'skulls','skulls-v2','spider'].includes(phase)) return false;
     const run = this.scene.swampRun;
     if (!run) return false;
     // Keep an unclaimed reward pending while the separate practice bout runs.
@@ -139,7 +149,10 @@ export class ForgottenRuinsLich {
     run.casts.reset();
     run.placeAt(playerMark);
     this.scene.gameHud?.setHealth(this.practice.bout.playerHp,run.run.config.maxHp);
-    if (phase === 1) {
+    if (phase === 'spider') {
+      this.practice.bout.started = true;
+      this.spiderPreview = new GiantSpiderPreview(this.scene, this.practice.bout);
+    } else if (phase === 1) {
       this.stageReveal();
       this.startSummoning();
     } else {
@@ -151,10 +164,16 @@ export class ForgottenRuinsLich {
         }
         this.actor.crossNextThreshold(this.scene.player);
       }
-      else {
+      else if (phase === 4) {
+        this.actor.enemy.hp=Math.floor(LICH_COMBAT.hp*LICH_COMBAT.phases[1].hpRatio);
+        this.startPhaseFourIntro();
+      } else {
+        const v2 = phase === 'skulls-v2';
+        if (v2) this.actor.phaseIndex = LICH_COMBAT.phases.length;
         const camera = this.scene.cameras.main;
         const halfWidth = camera.width / (2 * camera.zoom);
-        this.testFormation({left: playerMark.x - halfWidth, right: playerMark.x + halfWidth});
+        this.testFormation({left: playerMark.x - halfWidth, right: playerMark.x + halfWidth},
+          v2 ? SKULL_FORMATION_V2 : SKULL_FORMATION);
       }
     }
     run.updateSkillHud();
@@ -173,7 +192,8 @@ export class ForgottenRuinsLich {
     if(!run.terrain.clear(feet)||!run.terrain.sees(feet,LICH_HOME))return false;
 
     const reactions=new TargetReactions(scene,run.reactions.nearest);
-    const bout=new CombatBout((victim,amount,point,{actor,critical})=>{
+    const bout=new CombatBout((victim,amount,point,{actor,critical,status})=>{
+      if(this.spiderPreview&&victim==='player'&&status==='Slowed'&&!amount)return;
       const sprite=victim==='player'?player:this.reactionSprite(actor);
       if(sprite)reactions.hit(sprite,critical,point,amount);
     },Math.random,Math.random,{space:run.bout.space,continuous:true});
@@ -229,20 +249,23 @@ export class ForgottenRuinsLich {
     }
   }
 
-  startSkullWaves() {
-    if (this.introducing || this.scene.swampRun?.blocking) return false;
-    return this.actor ? this.testFormation() : this.startPracticePhase('skulls');
+  startSkullWaves(variant = 'skulls') {
+    const v2 = variant === 'skulls-v2';
+    if (this.introducing || this.actor?.phaseFour || (v2 && this.stephen)) return false;
+    if (!this.actor) return this.startPracticePhase(variant);
+    return !this.scene.swampRun?.blocking &&
+      this.testFormation(undefined, v2 ? SKULL_FORMATION_V2 : SKULL_FORMATION);
   }
 
-  testFormation(view = this.scene.cameras.main.worldView) {
-    if (!this.actor?.queueSkulls(SKULL_FORMATION, view)) return false;
+  testFormation(view = this.scene.cameras.main.worldView, settings = SKULL_FORMATION) {
+    if (!this.actor?.queueSkulls(settings, view)) return false;
     this.scene.swampMobs?.editor.setOpen(false);
     return true;
   }
 
   startFight(afterStart) {
     const run = this.scene.swampRun;
-    if (!this.available || run.blocking) return;
+    if (!this.available || run.blocking || this.spiderPreview) return;
     if (this.distanceFromArena() > LICH_COMBAT.leash) {
       this.fight.textContent = 'Approach the Lich to start';
       return;
@@ -350,6 +373,7 @@ export class ForgottenRuinsLich {
     if (!actor) return null;
     if (actor === this.actor) return this.sprite;
     if (actor === this.stephen?.actor) return this.stephen.view.body;
+    if (this.batViews.has(actor)) return this.batViews.get(actor).body;
     return actor === this.miniSlime?.actor ? this.miniSlime.sprite : null;
   }
 
@@ -397,7 +421,7 @@ export class ForgottenRuinsLich {
     if (departure === 'stephen') {
       const chair = this.detachStephen();
       if (chair) this.stephenScene = new LichStephenDeparture(scene,chair,this.sprite,this.intro.reducedMotion);
-      else actor.finishPhase();
+      else this.startPhaseFourIntro();
     } else {
       this.openPhaseCutIn(cutIn);
       this.play('idle_' + actor.direction);
@@ -466,20 +490,50 @@ export class ForgottenRuinsLich {
   }
 
   finishStephenScene() {
-    if (this.actor.pendingPhase.summon === 'stephen') {
+    const departing=this.actor.pendingPhase.departure==='stephen';
+    if (!departing) {
       const {view,point}=this.stephenScene.takeChair();
       const actor=createStephenCombat(this.actor.bout,point,this.actor);
       actor.bout.enemies.push(actor);
       this.stephen={actor,view,dialogue:new StephenCombatDialogue(this.scene)};
       view.draw(point,actor.heading,actor.phase);
       view.drawArmor(actor);
-    } else {
-      this.play('idle_' + this.actor.direction);
     }
     this.stephenScene.destroy();
     this.stephenScene=null;
-    this.actor.finishPhase();
+    if(departing)this.startPhaseFourIntro();
+    else this.actor.finishPhase();
     this.scene.swampRun.updateSkillHud();
+  }
+
+  startPhaseFourIntro() {
+    this.actor.combatSuspended=this.actor.bout.suspended=true;
+    const {player}=this.scene;
+    player.setVelocity(0,0).setFacing(player.facing,false);
+    this.phaseFourIntro=new LichPhaseFourIntro(this.scene,this.sprite,this.intro.reducedMotion);
+  }
+
+  finishPhaseFourIntro() {
+    this.phaseFourIntro.destroy();
+    this.phaseFourIntro=null;
+    Object.assign(this.actor.enemy,LICH_HOME);
+    this.actor.beginPhaseFour();
+    this.phaseFourDialogue=new LichPhaseFourDialogue(this.scene);
+    this.scene.swampRun.updateSkillHud();
+  }
+
+  syncBatViews(dt,bats) {
+    const reactions=this.practice?.reactions??this.scene.swampRun?.reactions;
+    for (const [bat,view] of this.batViews) {
+      if(bats.includes(bat))continue;
+      reactions?.clear(view.body);
+      view.destroy();
+      this.batViews.delete(bat);
+    }
+    for (const bat of bats) {
+      if(!this.batViews.has(bat))this.batViews.set(bat,new LichBatView(this.scene,bat));
+      this.batViews.get(bat).update(dt,bat);
+    }
   }
 
   detachStephen() {
@@ -538,8 +592,15 @@ export class ForgottenRuinsLich {
   }
 
   clearEncounter() {
+    this.spiderPreview?.destroy();
+    this.spiderPreview = null;
     this.intro.close({restoreFocus:false,notifyCancel:false});
     this.cancelSummoning();
+    this.phaseFourIntro?.destroy();
+    this.phaseFourIntro=null;
+    this.phaseFourDialogue?.destroy();
+    this.phaseFourDialogue=null;
+    this.syncBatViews(0,[]);
     this.clearPhaseCutIn();
     this.phaseSummoning?.destroy();
     this.cat?.destroy();
@@ -566,6 +627,10 @@ export class ForgottenRuinsLich {
   }
 
   updateCombat(delta) {
+    if (this.spiderPreview && !this.practice.bout.playerHp) {
+      this.leavePractice();
+      return;
+    }
     if (this.staging) {
       this.scene.player.updateCombatHudPosition();
     }
@@ -577,6 +642,10 @@ export class ForgottenRuinsLich {
     if (!a) return;
     if (a.shouldEndEncounter(this.scene.player, Boolean(this.practice))) {
       this.endFight();
+      return;
+    }
+    if(this.phaseFourIntro){
+      if(this.phaseFourIntro.update(delta))this.finishPhaseFourIntro();
       return;
     }
     if (a.pendingPhase) {
@@ -591,9 +660,22 @@ export class ForgottenRuinsLich {
     }
     this.updateMiniSlime();
     this.cat?.update(delta);
-    a.updateSkullPressure(delta, this.scene.cameras.main.worldView);
+    const camera=this.scene.cameras.main;
+    if(a.phaseFour){
+      const dt=Math.min(delta,50);
+      if(!this.scene.swampRun.blocking&&this.scene.input.enabled){
+        const {player}=this.scene;
+        a.phaseFour.update(dt,player,summoningView(camera,player));
+      }
+      this.syncBatViews(dt,a.phaseFour.bats);
+      if(a.phaseFour.state==='complete'&&this.phaseFourDialogue){
+        this.phaseFourDialogue.destroy();
+        this.phaseFourDialogue=null;
+      }
+      this.phaseFourDialogue?.update(a.phaseFour,a.enemy);
+    }else a.updateSkullPressure(delta,camera.worldView);
     const {enemy,attack}=a;
-    this.formationButton.disabled=Boolean(a.formation)||!enemy.hp;
+    this.formationButton.disabled=Boolean(a.formation||a.phaseFour)||!enemy.hp;
     a.visualLift=this.stephen ? this.effects.updateHover(this.stephen.actor.armorRemaining,delta) : 0;
     this.sprite.setPosition(enemy.x,enemy.y-a.visualLift).setDepth(enemy.y);
     this.updateStephen(delta);

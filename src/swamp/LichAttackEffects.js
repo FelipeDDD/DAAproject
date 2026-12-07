@@ -104,7 +104,7 @@ export class LichAttackEffects extends CombatArenaEffects {
       let sprite=this.skulls.get(shot);
       if(!sprite){
         // The bone face bobs around row 64; the plume extends past the hit circle.
-        sprite=scene.add.image(0,0,'lich-flying-skull').setOrigin(.5,64/skullSheet.height).setScale(.48);
+        sprite=scene.add.image(0,0,'lich-flying-skull').setOrigin(.5,64/skullSheet.height).setScale(.48*(shot.visualScale??1));
         this.skulls.set(shot,sprite);
       }
       sprite.setPosition(shot.x,shot.y).setDepth(shot.y+15).setFlipX(Math.cos(shot.angle)<0)

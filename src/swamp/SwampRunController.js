@@ -161,6 +161,7 @@ export class SwampRunController {
     if(practice){
       const hp=practice.bout.playerHp;
       practice.bout.update(elapsed,this.scene.player);
+      this.scene.ruinsLich?.spiderPreview?.update(elapsed);
       this.casts.update(elapsed);
       practice.reactions.update(elapsed);
       if(practice.bout.playerHp!==hp)this.scene.gameHud?.setHealth(practice.bout.playerHp,this.run.config.maxHp);

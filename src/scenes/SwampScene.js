@@ -16,6 +16,7 @@ import { preloadFirstSummoning } from '../swamp/LichFirstSummoning.js';
 import { preloadStephenArt } from '../swamp/LichStephenScenes.js';
 import { createRuinsOcclusion } from '../swamp/ruinsOcclusion.js';
 import { preloadSwampCat, createSwampCritterPreviews } from '../swamp/SwampCritterPreview.js';
+import { preloadGiantSpiderPreview } from '../swamp/GiantSpiderPreview.js';
 import { SWAMP_PLAYER_COMBAT_GEOMETRY,SWAMP_PLAYER_FOOT_RADIUS as FOOT_RADIUS } from '../swamp/mobConfig.js';
 import { bindSwampMovementFocus } from '../swamp/swampCastInput.js';
 import { MINI_ARENA_BARRIERS,SOUTH_TRAIL_BARRIER,swampPassageCollision } from '../swamp/passageBarriers.js';
@@ -82,6 +83,7 @@ export class LargeSwampScene extends SwampScene {
       preloadSwampSkills(this);
       preloadLichLord(this);
       preloadSwampCat(this);
+      preloadGiantSpiderPreview(this);
       preloadBossFinale(this,import.meta.env.BASE_URL);
       preloadFirstSummoning(this,import.meta.env.BASE_URL);
       preloadStephenArt(this);
