@@ -15,6 +15,7 @@ import { createStephenCombat, STEPHEN } from './lichStephen.js';
 import { LichStephenDeparture, LichStephenSummoning, StephenCombatDialogue } from './LichStephenScenes.js';
 import { LichBatView, LichPhaseFourDialogue, LichPhaseFourIntro } from './LichPhaseFourView.js';
 import { GiantSpiderPreview } from './GiantSpiderPreview.js';
+import { LichPhaseFive } from './LichPhaseFive.js';
 import './lichIntro.css';
 
 const phaseShift = 'lich_lord_phase2_phase_shift_down';
@@ -84,11 +85,14 @@ export class ForgottenRuinsLich {
   }
 
   get introducing() {
-    return this.intro.active || Boolean(this.summoning || this.actor?.pendingPhase || this.phaseFourIntro);
+    return this.intro.active || Boolean(this.summoning || this.actor?.pendingPhase || this.phaseFourIntro ||
+      this.actor?.phaseFive?.state === 'intro');
   }
 
+  get spiderInArena() { return this.spiderPreview ?? this.actor?.phaseFive?.spider; }
+
   get canHitBoss() {
-    return Boolean(this.actor && !this.actor.finished && !this.introducing &&
+    return Boolean(this.actor && !this.actor.finished && !this.introducing && !this.actor.phaseFive &&
       (!this.actor.phaseFour || this.actor.phaseFour.state==='combat'));
   }
 
@@ -102,6 +106,15 @@ export class ForgottenRuinsLich {
 
   skipScene() {
     if (this.intro.active) return this.intro.complete();
+    if (this.actor?.phaseFive?.state === 'intro') {
+      this.actor.phaseFive.finishIntro();
+      this.scene.swampRun.updateSkillHud();
+      return true;
+    }
+    if (this.actor?.phaseFive?.state === 'transform') {
+      this.actor.phaseFive.finishTransform();
+      return true;
+    }
     if (this.phaseFourIntro) {
       this.finishPhaseFourIntro();
       return true;
@@ -133,7 +146,7 @@ export class ForgottenRuinsLich {
   }
 
   startPracticePhase(phase) {
-    if (!import.meta.env.DEV || ![1,2,3,4,'skulls','skulls-v2','spider'].includes(phase)) return false;
+    if (!import.meta.env.DEV || ![1,2,3,4,5,'spider-enraged','skulls','skulls-v2','spider'].includes(phase)) return false;
     const run = this.scene.swampRun;
     if (!run) return false;
     // Keep an unclaimed reward pending while the separate practice bout runs.
@@ -169,6 +182,15 @@ export class ForgottenRuinsLich {
       else if (phase === 4) {
         this.actor.enemy.hp=Math.floor(LICH_COMBAT.hp*LICH_COMBAT.phases[1].hpRatio);
         this.startPhaseFourIntro();
+      } else if (phase === 5 || phase === 'spider-enraged') {
+        this.actor.enemy.hp=Math.floor(LICH_COMBAT.hp*LICH_COMBAT.phases[1].hpRatio);
+        this.startPhaseFive();
+        if (phase === 'spider-enraged') {
+          const five = this.actor.phaseFive;
+          five.finishIntro();
+          const fighter = five.spider?.fighter;
+          if (fighter) this.actor.bout.hitEnemy({ damage: fighter.enemy.hp }, fighter, fighter.enemy, this.scene.player);
+        }
       } else {
         const v2 = phase === 'skulls-v2';
         if (v2) this.actor.phaseIndex = LICH_COMBAT.phases.length;
@@ -253,7 +275,7 @@ export class ForgottenRuinsLich {
 
   startSkullWaves(variant = 'skulls') {
     const v2 = variant === 'skulls-v2';
-    if (this.introducing || this.actor?.phaseFour || (v2 && this.stephen)) return false;
+    if (this.introducing || this.actor?.phaseFour || this.actor?.phaseFive || (v2 && this.stephen)) return false;
     if (!this.actor) return this.startPracticePhase(variant);
     return !this.scene.swampRun?.blocking &&
       this.testFormation(undefined, v2 ? SKULL_FORMATION_V2 : SKULL_FORMATION);
@@ -373,7 +395,8 @@ export class ForgottenRuinsLich {
 
   reactionSprite(actor) {
     if (!actor) return null;
-    if (actor === this.spiderPreview?.fighter) return this.spiderPreview.sprite;
+    const spider = this.spiderInArena;
+    if (actor === spider?.fighter) return spider.sprite;
     if (actor === this.actor) return this.sprite;
     if (actor === this.stephen?.actor) return this.stephen.view.body;
     if (this.batViews.has(actor)) return this.batViews.get(actor).body;
@@ -525,6 +548,17 @@ export class ForgottenRuinsLich {
     this.scene.swampRun.updateSkillHud();
   }
 
+  startPhaseFive() {
+    const { actor, scene, sprite } = this;
+    actor.phaseFour = null;
+    actor.phaseIndex = LICH_COMBAT.phases.length;
+    Object.assign(actor.enemy, LICH_HOME);
+    sprite.setPosition(LICH_HOME.x, LICH_HOME.y).setDepth(LICH_HOME.y);
+    scene.player.setVelocity(0, 0).setFacing(scene.player.facing, false);
+    scene.swampRun.casts.interrupt();
+    actor.phaseFive = new LichPhaseFive(scene, actor, sprite, this.intro.reducedMotion);
+  }
+
   syncBatViews(dt,bats) {
     const reactions=this.practice?.reactions??this.scene.swampRun?.reactions;
     for (const [bat,view] of this.batViews) {
@@ -595,6 +629,7 @@ export class ForgottenRuinsLich {
   }
 
   clearEncounter() {
+    this.actor?.phaseFive?.destroy();
     this.spiderPreview?.destroy();
     this.spiderPreview = null;
     this.intro.close({restoreFocus:false,notifyCancel:false});
@@ -651,6 +686,10 @@ export class ForgottenRuinsLich {
       if(this.phaseFourIntro.update(delta))this.finishPhaseFourIntro();
       return;
     }
+    if (a.phaseFive?.state === 'intro') {
+      a.phaseFive.update(Math.min(delta, 50));
+      return;
+    }
     if (a.pendingPhase) {
       if (this.phaseSummoning) {
         if (this.phaseSummoning.update(delta)) this.finishPhaseSummoning();
@@ -674,13 +713,18 @@ export class ForgottenRuinsLich {
       if(a.phaseFour.state==='complete'&&this.phaseFourDialogue){
         this.phaseFourDialogue.destroy();
         this.phaseFourDialogue=null;
+        this.startPhaseFive();
+        return;
       }
       this.phaseFourDialogue?.update(a.phaseFour,a.enemy);
     }else a.updateSkullPressure(delta,camera.worldView);
-    const {enemy,attack}=a;
-    this.formationButton.disabled=Boolean(a.formation||a.phaseFour)||!enemy.hp;
-    a.visualLift=this.stephen ? this.effects.updateHover(this.stephen.actor.armorRemaining,delta) : 0;
+    const {enemy}=a;
+    this.formationButton.disabled=Boolean(a.formation||a.phaseFour||a.phaseFive)||!enemy.hp;
+    const hovering = a.phaseFive ? Number(a.phaseFive.state !== 'complete') * 2 : this.stephen?.actor.armorRemaining;
+    a.visualLift = hovering != null ? this.effects.updateHover(hovering, delta) : 0;
     this.sprite.setPosition(enemy.x,enemy.y-a.visualLift).setDepth(enemy.y);
+    if (!this.scene.swampRun.blocking && this.scene.input.enabled) a.phaseFive?.update(Math.min(delta, 50));
+    const {attack}=a;
     this.updateStephen(delta);
     this.effects.draw(a,null,this.scene.player);
     if (!enemy.hp) {

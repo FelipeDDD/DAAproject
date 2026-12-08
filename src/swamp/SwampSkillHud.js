@@ -1,5 +1,6 @@
 import { InventoryHotbar } from '../inventory/InventoryHotbar.js';
 import { GameMenuModal, node } from '../ui/GameMenuModal.js';
+import { WORLD_INDICATOR_DEPTH } from '../ui/PlayerHealthBar.js';
 import { worldToViewport } from '../ui/WorldPrompt.js';
 import { SKILLS, skillTooltip } from '../vfx/lab/combatSkills.js';
 import { thumbnail } from '../vfx/lab/EffectHotbar.js';
@@ -75,6 +76,7 @@ export class SwampSkillHud {
     if(this.showIndicators!==visible){
       this.showIndicators=visible;
       player.setCombatHudVisible(visible);
+      if(visible)player.combatHealthBar.setDepth(WORLD_INDICATOR_DEPTH);
       this.indicators.hidden=!visible;
     }
     if(visible){

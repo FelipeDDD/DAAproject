@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import { CombatBout } from '../src/vfx/lab/CombatBout.js';
+import { LichPhaseFive, LICH_PHASE_FIVE, phaseFiveIntroLine } from '../src/swamp/LichPhaseFive.js';
+import { ruinsColumnCenters, SPIDER_INTERCEPT_COOLDOWN_MS } from '../src/swamp/SpiderColumnIntercept.js';
 import { createCombatSpace, createMobTerrain } from '../src/swamp/mobMovement.js';
-import { readFootObstacles, rectangleFootObstacle } from '../src/maps/footCollision.js';
+import { createFootCollision, readFootObstacles, rectangleFootObstacle } from '../src/maps/footCollision.js';
 import { createLichCombat, LICH_HOME, LICH_COMBAT, SKULL_FORMATION, SKULL_FORMATION_V2, lichFrame } from '../src/swamp/lichCombat.js';
-import { SWAMP_PLAYER_COMBAT_GEOMETRY } from '../src/swamp/mobConfig.js';
+import { SWAMP_PLAYER_COMBAT_GEOMETRY, SWAMP_PLAYER_FOOT_RADIUS } from '../src/swamp/mobConfig.js';
 import { createLichMiniSlime, LICH_MINI_SLIME } from '../src/swamp/lichMiniSlime.js';
 import { LICH_CUT_INS, phaseCutInFrame } from '../src/swamp/LichPhaseCutIn.js';
 import { supportsLichDevTools } from '../src/swamp/LichDevTools.js';
@@ -21,6 +23,7 @@ import { phaseFourCombatLine, phaseFourSpeech } from '../src/swamp/LichPhaseFour
 import { GiantSpiderPreview, spiderWalkFrame, spiderWalkModes, spiderWalkSettings } from '../src/swamp/GiantSpiderPreview.js';
 import { GiantSpiderAttacks, SPIDER_ATTACKS, spiderJumpTerrain, spiderLanding } from '../src/swamp/GiantSpiderAttacks.js';
 import { GiantSpiderAI, SPIDER_AI } from '../src/swamp/GiantSpiderAI.js';
+import { SPIDER_DEATH_FROM_ABOVE, startDeathFromAbove } from '../src/swamp/SpiderDeathFromAbove.js';
 
 test('spider preview compares four anchors with the full loop at the same stride rate', () => {
   assert.deepEqual(Array.from({length: 8}, (_, step) => spiderWalkFrame(step / 8, 8)), [0, 1, 2, 3, 4, 5, 6, 7]);
@@ -100,7 +103,7 @@ test('spider bite rejects an overhead target and locks a left or right corridor 
   Object.assign(player, { x: 987, y: 982 });
   assert.ok(spider.begin('bite', player));
   assert.equal(spider.facing, -1);
-  assert.deepEqual(spider.biteWarning.tip, { x: 980, y: 982 });
+  assert.equal(spider.attack.direction, -1);
   assert.equal(spider.frame, 0);
   assert.equal(spider.begin('jump', player), false);
   spider.update(cfg.windup - 1, player);
@@ -114,7 +117,7 @@ test('spider bite rejects an overhead target and locks a left or right corridor 
   Object.assign(player, { x: 1093, y: 982 });
   assert.ok(spider.begin('bite', player));
   assert.equal(spider.facing, 1);
-  assert.deepEqual(spider.biteWarning.tip, { x: 1100, y: 982 });
+  assert.equal(spider.attack.direction, 1);
   player.x = 987;
   spider.update(cfg.windup, player);
   spider.update(cfg.active, player);
@@ -127,7 +130,7 @@ test('spider bite rejects an overhead target and locks a left or right corridor 
   assert.equal(bout.playerHp, 100 - 2 * cfg.damage);
 });
 
-test('spider bite stays on the near side of a wall raised during the warning', () => {
+test('spider bite stays on the near side of a wall raised during windup', () => {
   const { bout, player } = encounter();
   const spider = new GiantSpiderAttacks(bout, { x: 1040, y: 982 });
   Object.assign(player, { x: 1093, y: 982 });
@@ -590,7 +593,7 @@ test('phase four dialogue types each line and holds it for two seconds', () => {
   assert.equal(phaseFourSpeech(460,true).text,lines[0]);
 });
 
-test('phase four protects the Lich and finishes on survival alone, clearing all threats before the outro', () => {
+test('phase four protects the Lich and lets launched skulls finish before the outro', () => {
   for(const attacked of [false,true]){
     const {actor,bout,player}=encounter();
     actor.enemy.hp=128;
@@ -620,14 +623,21 @@ test('phase four protects the Lich and finishes on survival alone, clearing all 
     bout.update(670,player);
     assert.ok(actor.shots.length&&actor.skullWarnings.length);
     phase.update(1,player,view);
-    assert.equal(phase.state,'outro');
+    assert.equal(phase.state,'draining');
     assert.equal(phase.elapsed,23000);
-    assert.equal(phaseFourCombatLine(phase),"WAIT... I'M OUT OF SKULLS?! HOW IS THAT EVEN POSSIBLE?!");
+    assert.equal(phaseFourCombatLine(phase),'');
     assert.equal(actor.enemy.hp,128);
     assert.deepEqual(bout.enemies,[actor]);
     assert.equal(actor.formation,null);
     assert.deepEqual(actor.skullWarnings,[]);
+    assert.ok(actor.shots.length);
+    phase.update(10,player,view);
+    assert.equal(phase.state,'draining');
+    for(let i=0;i<100&&actor.shots.length;i++)bout.update(50,player);
     assert.deepEqual(actor.shots,[]);
+    phase.update(50,player,view);
+    assert.equal(phase.state,'outro');
+    assert.equal(phaseFourCombatLine(phase),"WAIT... I'M OUT OF SKULLS?! HOW IS THAT EVEN POSSIBLE?!");
     phase.update(LICH_PHASE_FOUR.outroDuration-1,player,view);
     assert.equal(phase.state,'outro');
     phase.update(1,player,view);
@@ -637,6 +647,324 @@ test('phase four protects the Lich and finishes on survival alone, clearing all 
     assert.equal(actor.formation,null);
     assert.deepEqual(phase.bats,[]);
   }
+});
+
+test('phase five introduces Safe Mode in sequence, then keeps the Lich protected with spectral attacks only', () => {
+  assert.deepEqual([0,1500,3300,5900,7500,10400].map(phaseFiveIntroLine),[
+    'WAIT A MINUTE...', "YOU'VE GOT TO BE KIDDING ME.",
+    'THIS ENTIRE TIME... MY STAFF WAS IN SAFE MODE?!', 'HA! THERE WE GO!',
+    'NOW... LET ME SHOW YOU WHAT REAL SUMMONING LOOKS LIKE!', '',
+  ]);
+  const { actor, bout, player }=encounter();
+  const phase=Object.create(LichPhaseFive.prototype);
+  Object.assign(phase,{config:LICH_PHASE_FIVE,lich:actor,state:'combat',spectralDelay:0});
+  const spider=new GiantSpiderAttacks(bout,{x:1100,y:982});
+  const fighter=new GiantSpiderAI(spider);
+  phase.spider={attacks:spider,fighter};
+  actor.phaseFive=phase;
+  actor.cooldown=0;
+  spider.attack={kind:'barrage'};
+  actor.update(16,player);
+  assert.equal(actor.attack,null);
+  spider.attack=null;
+  assert.equal(actor.takeHit(40,player),false);
+  actor.update(16,player);
+  assert.equal(actor.attack.kind,'special');
+  assert.ok(phase.spectralDelay>=5000&&phase.spectralDelay<=7000);
+});
+
+function columnChase(index, direction, { cardinal = false, widenAfterWeb = false } = {}) {
+  const map = JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj', import.meta.url)));
+  const columns = ruinsColumnCenters(map);
+  const column = columns[index];
+  const obstacles = readFootObstacles(map);
+  const bounds = { left: 0, top: 0, right: 1920, bottom: 1920 };
+  const walk = createFootCollision(obstacles, bounds, SWAMP_PLAYER_FOOT_RADIUS);
+  const { bout, player } = encounter(obstacles);
+  const radius = 94;
+  const onRing = angle => ({ x: column.x + Math.cos(angle) * radius, y: column.y + Math.sin(angle) * radius });
+  const cornersAt = (width, top, bottom) => [[-width, bottom], [-width, -top], [width, -top], [width, bottom]]
+    .map(([x, y]) => ({ x: column.x + x, y: column.y + y }));
+  let corners = cornersAt(60, 40, 43);
+  let widened = false;
+  let from = 0;
+  let angle = Math.PI / 2;
+  Object.assign(player, cardinal ? corners[0] : onRing(angle), { body: { velocity: {} } });
+  const spider = new GiantSpiderAttacks(bout, cardinal ? { x: 1120, y: 982 } : onRing(angle - direction * 2.7),
+    SPIDER_ATTACKS, spiderJumpTerrain(map, bounds));
+  const attempts = [];
+  const fighter = new GiantSpiderAI(spider, { columns, onColumnIntercept: () => attempts.push(fighter.clock) });
+  bout.enemies = [fighter];
+  bout.aiRandom = () => .4;
+  bout.hurt = () => {};
+  return { spider, fighter, bout, player, column, attempts,
+    get widened() { return widened; },
+    step(turn, respectSlow = false) {
+      const stride = PLAYER_SPEED * .016 * (respectSlow ? bout.speedFactor : 1);
+      let point;
+      if (cardinal) {
+        // Walk one cardinal direction at a time with the same swept foot collision as WASD.
+        const to = (from + turn + 4) % 4;
+        const axis = corners[from].x === corners[to].x ? 'y' : 'x';
+        const sign = Math.sign(corners[to][axis] - corners[from][axis]);
+        point = walk(player, { ...player, [axis]: player[axis] + sign * stride });
+        if ((corners[to][axis] - point[axis]) * sign <= 0) {
+          from = to;
+          if (widenAfterWeb && !widened && from === 0 && spider.traps.length) {
+            widened = true;
+            corners = cornersAt(126, 90, 90);
+          }
+        }
+      } else {
+        angle += turn * stride / radius;
+        point = bout.space.trace(player, onRing(angle), 12).point;
+      }
+      Object.assign(player.body.velocity, { x: (point.x - player.x) / .016, y: (point.y - player.y) / .016 });
+      Object.assign(player, point);
+      bout.update(16, player);
+    },
+  };
+}
+
+test('spider intercepts both directions at either Ruins column with a clear ground Web and valid Jump', () => {
+  for (const index of [0, 1]) for (const direction of [-1, 1]) {
+    const { spider, fighter, bout, column, step } = columnChase(index, direction);
+    const intercept = fighter.columnIntercept;
+    let triggered, shot, mark, landing;
+    for (let time = 0; time < 8000 && !landing; time += 16) {
+      step(direction);
+      if (intercept.plan && !triggered) {
+        triggered = time;
+        assert.deepEqual(intercept.sample.column, column);
+        assert.equal(intercept.sample.direction, direction);
+      }
+      if (!shot) {
+        shot = spider.projectiles.find(projectile => projectile.floorTarget);
+        if (shot) {
+          mark = { ...shot.end };
+          assert.equal(bout.space.trace(shot.point, mark, spider.config.web.radius).blocked, false);
+        }
+      } else if (spider.warning) landing = spider.warning;
+    }
+    assert.ok(triggered >= 3000 && triggered < 3400, `detect ${index}/${direction}`);
+    assert.ok(shot && landing, `intercept ${index}/${direction}`);
+    assert.ok(spider.traps.some(trap => Math.hypot(trap.x - mark.x, trap.y - mark.y) < .02));
+    assert.equal(bout.space.trace(landing, landing, spider.config.footRadius).blocked, false);
+  }
+});
+
+test('brief cover does not trigger spider interception and reversing cancels an unlaunched floor Web', () => {
+  const short = columnChase(0, 1);
+  for (let i = 0; i < 80; i++) short.step(1);
+  for (let i = 0; i < 240; i++) short.step(0);
+  assert.deepEqual(short.attempts, []);
+
+  const loop = columnChase(0, 1);
+  for (let i = 0; i < 490 && !loop.spider.attack?.orbitWeb; i++) loop.step(1);
+  assert.ok(loop.spider.attack?.orbitWeb);
+  for (let i = 0; i < 12; i++) loop.step(-1);
+  assert.equal(loop.fighter.columnIntercept.plan, null);
+  assert.equal(Boolean(loop.spider.attack?.orbitWeb), false);
+  assert.equal(loop.spider.projectiles.some(shot => shot.floorTarget), false);
+  loop.fighter.stop();
+  assert.equal(loop.fighter.columnIntercept.sample, null);
+});
+
+test('spider can complete repeated interceptions at either column while Felipe is slowed by webs', () => {
+  for (const index of [0, 1]) for (const direction of [-1, 1]) {
+    const { spider, fighter, bout, attempts, step } = columnChase(index, direction);
+    const intercept = fighter.columnIntercept;
+    const shots = new Set(), landings = new Set();
+    let retryAt = 0, cooldowns = 0, slow = false;
+    for (let time = 0; time < 29000 && landings.size < 3; time += 16) {
+      const before = attempts.length;
+      const plan = intercept.plan;
+      step(direction, true);
+      slow ||= bout.speedFactor < 1;
+      if (attempts.length > before) assert.ok(fighter.clock >= retryAt);
+      if (intercept.retryAt !== retryAt) {
+        retryAt = intercept.retryAt;
+        assert.equal(retryAt - fighter.clock, SPIDER_INTERCEPT_COOLDOWN_MS);
+        cooldowns++;
+      }
+      for (const shot of spider.projectiles) if (shot.floorTarget) shots.add(shot);
+      if (plan?.phase === 'jump' && spider.impact &&
+          Math.hypot(spider.impact.x - plan.jump.landing.x, spider.impact.y - plan.jump.landing.y) < .02) {
+        landings.add(spider.impact);
+      }
+    }
+    assert.ok(slow && cooldowns >= 2);
+    assert.ok(shots.size >= 3 && landings.size >= 3, `${index}/${direction}: ${shots.size} shots, ${landings.size} jumps`);
+    const marks = [...shots].map(shot => shot.end);
+    assert.ok(marks.slice(1).some(mark => Math.hypot(mark.x - marks[0].x, mark.y - marks[0].y) > 32));
+  }
+});
+
+test('spider executes repeated interceptions on tight WASD paths along either column', () => {
+  for (const index of [0, 1]) for (const direction of [-1, 1]) {
+    const { spider, player, column, fighter, bout, step } = columnChase(index, direction, { cardinal: true });
+    const intercept = fighter.columnIntercept;
+    const shots = new Set(), armed = new Set();
+    let closest = Infinity;
+    for (let ms = 0; ms < 30000 && armed.size < 3; ms += 16) {
+      step(direction, true);
+      closest = Math.min(closest, Math.hypot(player.x - column.x, player.y - column.y));
+      if (intercept.sample) assert.equal(intercept.sample.column, column);
+      for (const shot of spider.projectiles) if (shot.floorTarget && !shots.has(shot)) {
+        assert.equal(bout.space.trace(shot.point, shot.end, spider.config.web.radius).blocked, false);
+        shots.add(shot);
+      }
+      for (const shot of shots) if (spider.traps.some(trap => Math.hypot(trap.x - shot.end.x, trap.y - shot.end.y) < .02)) armed.add(shot);
+    }
+    assert.ok(closest < 46, `tight route ${index}/${direction} only reached ${closest}px`);
+    assert.ok(armed.size >= 3, `${index}/${direction}: ${shots.size} shots, ${armed.size} armed webs`);
+  }
+});
+
+test('spider continues arming floor webs if Felipe widens his route after the first trap', () => {
+  for (const index of [0, 1]) for (const direction of [-1, 1]) {
+    const chase = columnChase(index, direction, { cardinal: true, widenAfterWeb: true });
+    const { spider, player, column, fighter, step } = chase;
+    const intercept = fighter.columnIntercept;
+    const wideShots = new Set(), armed = new Set();
+    let visitedWideCorner = false;
+    for (let ms = 0; ms < 38000 && armed.size < 3; ms += 16) {
+      step(direction, true);
+      if (!chase.widened) continue;
+      if (Math.hypot(player.x - column.x, player.y - column.y) > 146) {
+        visitedWideCorner = true;
+        assert.equal(intercept.sample?.column, column);
+      }
+      for (const shot of spider.projectiles) if (shot.floorTarget) wideShots.add(shot);
+      for (const trap of spider.traps) if (trap.age >= trap.warningMs &&
+          [...wideShots].some(shot => Math.hypot(trap.x - shot.end.x, trap.y - shot.end.y) < .02)) armed.add(trap);
+    }
+    assert.ok(visitedWideCorner && armed.size >= 3, `${index}/${direction}: ${armed.size} armed webs after widening`);
+  }
+});
+
+function aerialSpider(playerPoint) {
+  const map = JSON.parse(readFileSync(new URL('../public/assets/maps/swamp-v3-large.tmj', import.meta.url)));
+  const { bout, player } = encounter(readFootObstacles(map));
+  const spider = new GiantSpiderAttacks(bout, { x: 1120, y: 982 });
+  const fighter = new GiantSpiderAI(spider);
+  bout.enemies = [fighter];
+  Object.assign(player, playerPoint, { body: { velocity: { x: 0, y: 0 } } });
+  const launch = () => startDeathFromAbove(spider, player, () => 480);
+  const advance = (phase, tick) => {
+    for (let frame = 0; frame < 560 && (spider.deathFromAbove?.phase ?? 'idle') !== phase; frame++) {
+      tick?.();
+      bout.update(16, player);
+    }
+    assert.equal(spider.deathFromAbove?.phase ?? 'idle', phase);
+  };
+  return { spider, fighter, bout, player, launch, advance };
+}
+
+test('Death From Above launches vertically, warns every rainfall shot, and locks only once', () => {
+  const { spider, fighter, bout, player, launch, advance } = aerialSpider({ x: 999, y: 970 });
+  assert.equal(launch(), true);
+  assert.equal(launch(), false);
+  advance('rise');
+  assert.equal(bout.hitEnemy({ damage: 30 }, fighter, spider.point, player), 0);
+  assert.equal(spider.begin('web', player), false);
+  const before = { ...spider.point };
+  advance('rain');
+  assert.equal(spider.lift, 480);
+  assert.deepEqual(spider.point, before);
+  assert.equal(spider.deathFromAbove.visible, false);
+  const drops = new Set(), traps = new Set();
+  advance('track', () => {
+    for (const drop of spider.deathFromAbove.drops) {
+      assert.equal(bout.space.trace(drop.target, drop.target, 8).blocked, false);
+      drops.add(drop);
+    }
+    for (const trap of spider.traps) {
+      assert.ok([...drops].some(drop => drop.target.x === trap.x && drop.target.y === trap.y));
+      traps.add(trap);
+    }
+  });
+  assert.equal(drops.size, 6);
+  assert.equal(traps.size, 6);
+  const initialShadow = { ...spider.deathFromAbove.shadow };
+  for (let i = 0; i < 12; i++) { player.x += PLAYER_SPEED * .016; bout.update(16, player); }
+  assert.ok(spider.deathFromAbove.shadow.x > initialShadow.x + 14);
+  const rightmost = spider.deathFromAbove.shadow.x;
+  for (let i = 0; i < 12; i++) { player.x -= PLAYER_SPEED * .016; bout.update(16, player); }
+  assert.ok(spider.deathFromAbove.shadow.x < rightmost - 10);
+  advance('locked');
+  const locked = spider.deathFromAbove.landing;
+  player.x += 90;
+  advance('fall');
+  assert.equal(spider.point, locked);
+  advance('recovery');
+  assert.equal(spider.impact.aerial, true);
+  assert.equal(bout.playerHp, 100);
+  advance('idle');
+  assert.equal(launch(), true);
+  fighter.stop();
+  assert.equal(spider.busy, false);
+  assert.deepEqual(spider.traps, []);
+});
+
+test('Death From Above allows a walking dodge under Web Slow and damages a stationary player once', () => {
+  for (const dodge of [false, true]) {
+    const { spider, bout, player, launch, advance } = aerialSpider({ x: 1000, y: 982 });
+    assert.equal(launch(), true);
+    advance('track');
+    bout.addArea('spider-web', spider.rainWebSource, player, { lifetime: 2500, warningMs: 1 });
+    advance('locked');
+    assert.equal(bout.speedFactor, .28);
+    const config = SPIDER_DEATH_FROM_ABOVE;
+    assert.ok(spider.deathFromAbove.lockedMs > config.locked);
+    advance('recovery', () => { if (dodge) player.x += PLAYER_SPEED * bout.speedFactor * .016; });
+    advance('idle');
+    assert.equal(bout.playerHp, 100 - (dodge ? 0 : config.damage));
+  }
+});
+
+test('Death From Above adjusts the landing when Felipe hugs either column', () => {
+  for (const x of [826, 1214]) {
+    const { spider, bout, player, launch, advance } = aerialSpider({ x, y: 936 });
+    const raw = { x, y: player.y - 3 };
+    assert.equal(bout.space.trace(raw, raw, spider.config.footRadius).blocked, true);
+    assert.equal(launch(), true);
+    advance('locked');
+    const mark = spider.deathFromAbove.landing;
+    assert.equal(bout.space.trace(mark, mark, spider.config.footRadius).blocked, false);
+    assert.equal(bout.clearLine(player, mark), true);
+    advance('recovery');
+    assert.deepEqual(spider.point, mark);
+  }
+});
+
+test('phase five interrupts an airborne spider at 40% then changes only its speed and bite', () => {
+  const { actor, bout, player }=encounter();
+  const phase=Object.create(LichPhaseFive.prototype);
+  const point={x:1120,y:982};
+  const attacks=new GiantSpiderAttacks(bout,point);
+  const fighter=new GiantSpiderAI(attacks,{limitDamage:n=>phase.limitSpiderDamage(n)});
+  attacks.attack={phase:'flight',from:point};
+  attacks.point={x:1110,y:960};
+  attacks.lift=27;
+  Object.assign(phase,{config:LICH_PHASE_FIVE,lich:actor,state:'combat',spider:{attacks,fighter},scene:{}});
+  assert.equal(bout.hitEnemy({damage:999},fighter,fighter.enemy,player),84);
+  assert.equal(phase.state,'transform');
+  assert.equal(fighter.enemy.hp,56);
+  assert.equal(fighter.combatSuspended,true);
+  assert.deepEqual(attacks.point,point);
+  assert.equal(attacks.lift,0);
+  assert.equal(attacks.busy,false);
+  assert.equal(bout.hitEnemy({damage:999},fighter,fighter.enemy,player),0);
+  phase.finishTransform();
+  assert.equal(fighter.enemy.hp,56);
+  assert.equal(fighter.combatSuspended,false);
+  assert.equal(fighter.speed,175);
+  assert.equal(attacks.config.bite.damage,20);
+  assert.equal(attacks.config.bite.windup,520);
+  assert.equal(attacks.config.jump,SPIDER_ATTACKS.jump);
+  assert.equal(SPIDER_ATTACKS.bite.damage,12);
+  assert.equal(bout.hitEnemy({damage:56},fighter,fighter.enemy,player),56);
 });
 
 test('phase four loops after the last of 48 skulls with a 1.5 s pause and no spectral bolts', () => {

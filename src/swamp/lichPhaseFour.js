@@ -60,6 +60,10 @@ export class LichPhaseFour {
   update(dt, player, view) {
     const {lich,config}=this;
     if(this.state==='complete'||lich.finished||lich.bout.suspended)return;
+    if(this.state==='draining'){
+      if(!lich.shots.some(shot=>shot.kind==='skull'))this.state='outro';
+      return;
+    }
     if(this.state==='outro'){
       this.outroElapsed+=dt;
       if(this.outroElapsed>=config.outroDuration)this.state='complete';
@@ -67,8 +71,9 @@ export class LichPhaseFour {
     }
     this.elapsed=Math.min(this.elapsed+dt,config.duration);
     if(this.elapsed===config.duration){
-      this.state='outro';
-      lich.stop();
+      lich.formation=null;
+      this.clearBats();
+      this.state=lich.shots.some(shot=>shot.kind==='skull')?'draining':'outro';
       return;
     }
 

@@ -24,11 +24,10 @@ export function spiderBiteDirection(from, target, bite) {
     distance(from, target) <= bite.triggerRange ? Math.sign(dx) : 0;
 }
 
-function biteLane(from, direction, bite, advance = from) {
+function biteLane(from, direction, bite) {
   return {
     front: { x: from.x + direction * bite.front, y: from.y },
-    tip: { x: advance.x + direction * bite.reach, y: from.y },
-    direction,
+    tip: { x: from.x + direction * bite.reach, y: from.y },
   };
 }
 
@@ -128,8 +127,9 @@ export class GiantSpiderAttacks {
   }
 
   get projectile() { return this.projectiles[0] ?? null; }
-  get busy() { return Boolean(this.attack || this.projectiles.length); }
+  get busy() { return Boolean(this.attack || this.deathFromAbove || this.projectiles.length); }
   get frame() {
+    if (this.deathFromAbove) return this.deathFromAbove.frame;
     if (!this.attack) return null;
     const { kind, phase } = this.attack;
     if (kind === 'barrage') {
@@ -144,12 +144,6 @@ export class GiantSpiderAttacks {
         (attack?.comboJump && attack.phase === 'windup')) return attack.landing;
     return null;
   }
-  get biteWarning() {
-    const attack = this.attack;
-    if (attack?.kind !== 'bite' || attack.phase === 'recovery') return null;
-    const move = attack.biteMove;
-    return biteLane(move?.align ?? attack.from, attack.direction, this.config.bite, move?.advance);
-  }
   get jumpConfig() {
     return this.attack?.comboJump ? { ...this.config.jump, flight: this.config.combo.flight } : this.config.jump;
   }
@@ -161,8 +155,9 @@ export class GiantSpiderAttacks {
     return point.y;
   }
   get webbed() { return Boolean(this.webHit && this.bout.slows.has(this.config.web.slowSpeed)); }
-  get traps() { return this.bout.areas.filter(area => area.sourceId === this.webSource); }
+  get traps() { return this.bout.areas.filter(area => area.sourceId === this.webSource || area.sourceId === this.rainWebSource); }
   webSource = Symbol('spider-web');
+  rainWebSource = Symbol('spider-rain-web');
 
   begin(kind, player, jumpVariant = 'local') {
     const comboWeb = kind === 'web-jump';
@@ -209,6 +204,10 @@ export class GiantSpiderAttacks {
 
   update(dt, player) {
     if (this.bout.suspended || !this.bout.playerHp) return;
+    if (this.deathFromAbove) {
+      this.deathFromAbove.update(dt, player);
+      return;
+    }
     const waitingForJump = this.attack?.comboDelay != null;
     this.updateWeb(dt, player);
     const attack = this.attack;
@@ -386,6 +385,14 @@ export class GiantSpiderAttacks {
   }
 
   launchWeb(attack, cfg) {
+    if (attack.webFloor) {
+      const shot = this.planFloorWeb(attack.from, attack.webFloor);
+      if (shot) {
+        this.facing = shot.facing;
+        this.projectiles.push({ ...shot, floorTarget: true });
+      }
+      return;
+    }
     const mouth = { x: attack.from.x + this.facing * 26, y: attack.from.y - 20 };
     const trace = this.bout.space.trace(attack.from, mouth, cfg.radius);
     if (trace.blocked) {
@@ -394,6 +401,12 @@ export class GiantSpiderAttacks {
     }
     const end = rayEnd(mouth, attack.target, cfg.range);
     this.projectiles.push({ point: mouth, end });
+  }
+
+  planFloorWeb(from, target) {
+    const shot = this.planBarrageShot(from, target);
+    if (shot.blockedAtMouth || distance(shot.impact, target) > .01 || distance(shot.end, target) > .01) return null;
+    return shot;
   }
 
   updateWeb(dt, player) {
@@ -406,7 +419,7 @@ export class GiantSpiderAttacks {
     const next = toward(shot.point, shot.end, speed * dt / 1000);
     const trace = traceCombatProjectile(this.bout, shot.point, next, cfg.radius);
     // Barrage webs are lobbed at fixed floor marks. Player contact is handled by the trap.
-    const hit = !shot.barrage && segmentContact(shot.point, trace.point, playerBox(player), cfg.radius);
+    const hit = !shot.barrage && !shot.floorTarget && segmentContact(shot.point, trace.point, playerBox(player), cfg.radius);
     if (hit && (!trace.blocked || distance(hit, trace.point) > 0.01) && this.bout.clearLine(hit, player)) {
       this.bout.hurt(cfg.damage, hit, 'Slowed', cfg.slowMs, cfg.slowSpeed);
       this.webHit = this.bout.slows.has(cfg.slowSpeed);
@@ -428,9 +441,9 @@ export class GiantSpiderAttacks {
   }
 
   destroy() {
-    this.bout.areas = this.bout.areas.filter(area => area.sourceId !== this.webSource);
+    this.bout.areas = this.bout.areas.filter(area => area.sourceId !== this.webSource && area.sourceId !== this.rainWebSource);
     this.projectiles.length = 0;
-    this.attack = this.impact = null;
+    this.attack = this.impact = this.deathFromAbove = null;
     this.lift = 0;
   }
 }

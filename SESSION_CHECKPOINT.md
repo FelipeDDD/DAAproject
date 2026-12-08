@@ -1,6 +1,15 @@
-# Checkpoint de continuidade — 07/12/2026
+# Checkpoint de continuidade — 08/12/2026
 
-## Encerramento no PC de casa
+## Encerramento no computador da escola
+
+- **Lich Lord, fase 5.** Depois da fase 4, o Lich descobre o *Safe Mode* e invoca a Giant Spider com energia no cajado, portal e impacto. A aranha dourada se transforma em vermelha aos 40% de HP. O Lich flutua e lança orbes espectrais entre os ataques da aranha. Os atalhos DEV são **TP Lich — Phase 5**, **Test Enraged Spider** e **Restart Phase 5**.
+- **Interceptação nas colunas.** A aranha reposiciona para lançar Web adiante por uma linha livre e pode seguir com Jump se houver pouso válido. Funciona nas duas colunas, nos dois sentidos e nas duas formas. As voltas fechadas usam os limites reais da colisão. A detecção começa a 146 px e mantém uma volta já acompanhada até 176 px. A IA recalcula após cada tentativa, com cooldown de 2,5 s. Inverter o sentido pode cancelar a teia em preparação. O `^^` aparece uma vez por combate. No Chrome, as voltas largas com WASD produziram 4–5 teias armadas por teste após a primeira, com HP de Felipe fixo e Slow ativo.
+- **Indicadores.** As barras flutuantes de Felipe e da aranha ficam acima das colunas. Os corpos continuam com a ordenação de profundidade do mapa.
+- **Death From Above (somente DEV).** Em **Lich Lord DEV → Test giant spider walk → Death From Above**, a aranha vermelha se agacha, sobe para fora da câmera, lança até seis teias com aviso e Slow, acompanha Felipe com uma sombra e trava o pouso antes de cair. O impacto causa 30 HP em 50 px, com tempo extra de esquiva sob Slow. O salto reaproveita os quadros de preparação, voo e aterrissagem, com posição, escala e profundidade animadas no Phaser. A versão vermelha usa recoloração em runtime. Poeira, energia PixelFX e tremor reforçam o impacto. Os arquivos de imagem permanecem como estavam.
+- **Validação.** Aprovação visual no playtest da escola. No Chrome, foram verificados acerto e esquiva, as duas colunas, a esquiva após pisar numa teia e a limpeza em morte, restart e **Return to run**. Passaram 90 testes focados, `npm run build` e `git diff --check`. O build manteve o aviso de bundle acima de 500 kB.
+- **Próximo passo.** Integrar Death From Above à rotação da fase 5 e testar a convivência com as orbes e a interceptação. As falas “WAIT... WHERE DID THE SPIDER GO?!” e “OH! THERE SHE IS!” estão registradas em `src/swamp/SpiderDeathFromAbove.js` para essa integração.
+
+## Registro anterior — 07/12/2026, encerramento no PC de casa
 
 - **Oclusão nas Forgotten Ruins.** As colunas usam profundidade por posição dos pés. A base da coluna esquerda tem faixas de profundidade para acompanhar a borda oblíqua. O bloco central usa ordenação própria nos testes de Stephen e da aranha. A arte e a geometria do Tiled permanecem como estavam.
 - **Colisão e salto da Giant Spider.** O corpo no chão bloqueia Felipe, incluindo parte do abdômen. Durante o voo, Felipe pode passar por baixo. O salto valida o pouso separadamente do voo, pode cruzar o muro baixo e respeita as colunas. Um obstáculo temporário no caminho pode fazê-la retornar ao ponto de partida.
@@ -9,7 +18,7 @@
 - **Como testar na escola.** Abra **Lich Lord DEV → Test giant spider walk → Enable spider AI**. Os botões de ataque individual continuam disponíveis. Use **Restart spider walk** para reiniciar e **Return to run** para sair. Os 52 px/s da prévia são independentes da perseguição. Os três spritesheets usados no jogo estão versionados em `src/swamp/dev-art/` desde `95f967b`. A IA e os parâmetros de perseguição ficam em `src/swamp/GiantSpiderAI.js`, e os parâmetros dos ataques em `src/swamp/GiantSpiderAttacks.js`.
 - **Validação final.** Passaram 162 testes focados, `npm run build` e `git diff --check`. No Chrome desktop, foram verificados acertos contra movimento previsível, esquiva durante o aviso, aproximação a partir dos quatro lados, borda, contorno das duas colunas e estabilidade da direção. O build emitiu o aviso de tamanho de bundles.
 
-## Pendências para a próxima sessão
+## Pendências registradas em 07/12/2026
 
 - Remover a seta e a faixa que avisam a direção de Bite. Preservar animação, hitbox e timing.
 - Reavaliar a dificuldade da aranha dourada, que ainda parece relativamente fácil no playtest. Considerar aumentar os 140 HP atuais e ajustar o balanceamento.

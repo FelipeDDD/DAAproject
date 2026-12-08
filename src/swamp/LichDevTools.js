@@ -35,6 +35,9 @@ export class LichDevTools {
     button('TP Lich — Phase 2', () => this.teleport(2));
     button('TP Lich — Phase 3', () => this.teleport(3));
     button('TP Lich — Phase 4', () => this.teleport(4));
+    button('TP Lich — Phase 5', () => this.teleport(5));
+    button('Test Enraged Spider', () => this.teleport('spider-enraged'));
+    const restartPhaseFive = button('Restart Phase 5', () => this.teleport(5));
     const heightLabel = node(doc, 'label', '', 'Stephen height (px) ');
     const height = node(doc, 'select', '');
     height.append(...STEPHEN_HEIGHTS.map(value => node(doc, 'option', '', String(value))));
@@ -59,7 +62,7 @@ export class LichDevTools {
     const attackRow = node(doc, 'div', '');
     Object.assign(attackRow.style, { display: 'flex', gap: '4px', flexWrap: 'wrap' });
     const attackButtons = [['Bite','bite'], ['Jump','jump'], ['Web','web'],
-      ['Web + Jump','web-jump'], ['Web Barrage','barrage']].map(([label, kind]) => button(label, () =>
+      ['Web + Jump','web-jump'], ['Web Barrage','barrage'], ['Death From Above','death-from-above']].map(([label, kind]) => button(label, () =>
       scene.ruinsLich?.spiderPreview?.startAttack(kind, scene.player) ?? false,
     attackRow, label === 'Bite' ? 'Stand to the left or right of the spider. It uses another attack if the bite cannot line up.' : practiceMessage));
     spiderControls.append(attackRow);
@@ -122,8 +125,9 @@ export class LichDevTools {
       };
       setDisabled(this.next, !(lich?.canHitBoss && lich.actor.nextPhaseHp != null));
       setDisabled(this.damage, !lich?.canHitBoss);
-      setDisabled(this.skip, !lich?.introducing);
-      setDisabled(this.skulls, Boolean(lich?.introducing || lich?.actor?.formation || lich?.actor?.phaseFour));
+      setDisabled(this.skip, !lich?.introducing && lich?.actor?.phaseFive?.state !== 'transform');
+      setDisabled(restartPhaseFive, !lich?.practice || !lich?.actor?.phaseFive);
+      setDisabled(this.skulls, Boolean(lich?.introducing || lich?.actor?.formation || lich?.actor?.phaseFour || lich?.actor?.phaseFive));
       setDisabled(this.skullsV2, Boolean(this.skulls.disabled || lich?.stephen));
       const spiderActive = Boolean(lich?.spiderPreview);
       const fighter = lich?.spiderPreview?.fighter;

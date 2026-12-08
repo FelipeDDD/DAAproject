@@ -17,6 +17,7 @@ import { preloadStephenArt } from '../swamp/LichStephenScenes.js';
 import { createRuinsOcclusion } from '../swamp/ruinsOcclusion.js';
 import { preloadSwampCat, createSwampCritterPreviews } from '../swamp/SwampCritterPreview.js';
 import { preloadGiantSpiderPreview } from '../swamp/GiantSpiderPreview.js';
+import { preloadPhaseFiveVisuals } from '../swamp/LichPhaseFive.js';
 import { SWAMP_PLAYER_COMBAT_GEOMETRY,SWAMP_PLAYER_FOOT_RADIUS as FOOT_RADIUS } from '../swamp/mobConfig.js';
 import { bindSwampMovementFocus } from '../swamp/swampCastInput.js';
 import { MINI_ARENA_BARRIERS,SOUTH_TRAIL_BARRIER,swampPassageCollision } from '../swamp/passageBarriers.js';
@@ -65,7 +66,7 @@ export class LargeSwampScene extends SwampScene {
       const resolveMap=target=>this.passageCollision.resolve(start,target,
         this.miniArenaClosed,this.southExitOpen,this.swampRun?.trailOpen);
       let position=resolveMap(end);
-      const spiderStep=this.ruinsLich?.spiderPreview?.resolvePlayerStep(start,position,world.bounds,FOOT_RADIUS);
+      const spiderStep=this.ruinsLich?.spiderInArena?.resolvePlayerStep(start,position,world.bounds,FOOT_RADIUS);
       if (spiderStep && spiderStep!==position) position=resolveMap(spiderStep);
       if (Math.abs(position.x - end.x) + Math.abs(position.y - end.y) < 1e-8) return;
       // Phaser places the sprite in postUpdate. Correct the current step only.
@@ -88,6 +89,7 @@ export class LargeSwampScene extends SwampScene {
       preloadLichLord(this);
       preloadSwampCat(this);
       preloadGiantSpiderPreview(this);
+      preloadPhaseFiveVisuals(this,import.meta.env.BASE_URL);
       preloadBossFinale(this,import.meta.env.BASE_URL);
       preloadFirstSummoning(this,import.meta.env.BASE_URL);
       preloadStephenArt(this);
@@ -175,7 +177,7 @@ export class LargeSwampScene extends SwampScene {
     this.syncRuinsOverlay=()=>{
       const lich=this.ruinsLich;
       const manual=select.value==='manual';
-      const sortBlock=manual&&Boolean(lich?.stephen||lich?.stephenScene||lich?.spiderPreview);
+      const sortBlock=manual&&Boolean(lich?.stephen||lich?.stephenScene||lich?.spiderInArena);
       if (manual===manualVisible&&sortBlock===blockSorted) return;
       if (manual) ruinsOcclusion??=createRuinsOcclusion(this,`${this.mapKey}-image-layer-${background.id}`,overlay);
       ruinsOcclusion?.setVisible(manual,sortBlock);

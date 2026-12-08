@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ArenaHudOverlay,healthPercent } from '../src/boss/ArenaHudOverlay.js';
-import { PlayerHealthBar } from '../src/ui/PlayerHealthBar.js';
+import { PlayerHealthBar, WORLD_INDICATOR_DEPTH } from '../src/ui/PlayerHealthBar.js';
 
 class FakeClassList {
   constructor(){this.values=new Set();}
@@ -64,9 +64,36 @@ test('world player health bar is opt-in, follows the player and updates immediat
   const bar=new PlayerHealthBar(player);assert.equal(bar.visible,false);assert.equal(graphics.visible,false);
   bar.setHealth(2,3).setVisible(true);
   assert.equal(graphics.visible,true);assert.deepEqual(graphics.position,{x:40,y:97});
+  assert.equal(graphics.depth,92);
   assert.ok(graphics.commands.some(command=>command[0]==='rect'&&command[3]===38*2/3));
   player.x=55;player.y=110;bar.updatePosition();assert.deepEqual(graphics.position,{x:55,y:117});
   bar.setVisible(false);assert.equal(graphics.visible,false);
+});
+
+test('a world health bar can follow a sprite at fixed indicator depth',()=>{
+  const graphics=fakeGraphics(),sprite={x:830,y:890,depth:890,scene:{add:{graphics:()=>graphics}}};
+  const bar=new PlayerHealthBar(sprite,{width:52,height:4,offsetY:7,depth:WORLD_INDICATOR_DEPTH});
+  bar.setHealth(56,140).setVisible(true);
+  assert.deepEqual(graphics.position,{x:830,y:897});
+  assert.equal(graphics.depth,WORLD_INDICATOR_DEPTH);
+  Object.assign(sprite,{x:1210,y:950,depth:950});
+  bar.updatePosition();
+  assert.deepEqual(graphics.position,{x:1210,y:957});
+  assert.equal(graphics.depth,WORLD_INDICATOR_DEPTH);
+  assert.equal(sprite.depth,950);
+});
+
+test('a visible combat health bar can move to indicator depth without changing its anchor',()=>{
+  const graphics=fakeGraphics(),player={x:830,y:890,depth:890,scene:{add:{graphics:()=>graphics}}};
+  const bar=new PlayerHealthBar(player).setVisible(true);
+  bar.setDepth(WORLD_INDICATOR_DEPTH);
+  assert.deepEqual(graphics.position,{x:830,y:897});
+  assert.equal(graphics.depth,WORLD_INDICATOR_DEPTH);
+  player.y=950;
+  bar.setHealth(56,100).updatePosition();
+  assert.deepEqual(graphics.position,{x:830,y:957});
+  assert.equal(graphics.depth,WORLD_INDICATOR_DEPTH);
+  assert.equal(player.depth,890);
 });
 
 test('legacy permanent attack hint is absent from the boss controller',async()=>{

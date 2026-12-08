@@ -4,6 +4,7 @@ import { traceSpiderGround, spiderBiteDirection, spiderLanding } from './GiantSp
 import { STEPHEN } from './lichStephen.js';
 import { SWAMP_PLAYER_FOOT_RADIUS, SWAMP_ROUTING } from './mobConfig.js';
 import { createMobRoutes } from './mobRoutes.js';
+import { SpiderColumnIntercept } from './SpiderColumnIntercept.js';
 
 export const SPIDER_AI = {
   hp: 140, speed: 160, openingMs: 270, decisionMs: 125, comboRecoveryMs: 380,
@@ -36,13 +37,19 @@ export class GiantSpiderAI extends CombatEnemy {
   turnTravel = 0;
   turnAt = 0;
 
-  constructor(spider) {
-    super(spider.bout, 'giant-spider', -5, spider.point, spiderSpec);
+  constructor(spider, { hp = SPIDER_AI.hp, canStartAttack, limitDamage, columns, onColumnIntercept } = {}) {
+    super(spider.bout, 'giant-spider', -5, spider.point, { ...spiderSpec, maxHp: hp });
     this.spider = spider;
+    this.speed = SPIDER_AI.speed;
+    this.canStartAttack = canStartAttack;
+    this.adjustIncomingDamage = (damage, context) => this.spider.deathFromAbove?.airborne
+      ? 0 : (limitDamage?.(damage, context) ?? damage);
+    if (columns?.length) this.columnIntercept = new SpiderColumnIntercept(this, columns, { onAttempt: onColumnIntercept });
   }
 
   stop() {
     super.stop();
+    this.columnIntercept?.reset();
     this.spider.destroy();
   }
 
@@ -80,6 +87,7 @@ export class GiantSpiderAI extends CombatEnemy {
   }
 
   start(kind, player, biteMove) {
+    if (this.canStartAttack && !this.canStartAttack(kind)) return false;
     if (!this.spider.begin(kind, player)) return false;
     const { attack } = this.spider;
     this.cooldowns[kind] = this.clock + SPIDER_AI.cooldowns[kind];
@@ -138,8 +146,14 @@ export class GiantSpiderAI extends CombatEnemy {
   step(player, movementDt, dt) {
     this.clock += dt;
     this.moving = false;
+    if (this.spider.deathFromAbove) {
+      this.spider.update(dt, player);
+      this.syncBody();
+      return;
+    }
     const before = this.spider.attack;
     const jumped = this.spider.impact;
+    if (this.enabled) this.columnIntercept?.observe(player);
     this.spider.update(dt, player);
     if (!this.enabled || !this.bout.playerHp) {
       this.syncBody();
@@ -165,6 +179,7 @@ export class GiantSpiderAI extends CombatEnemy {
   }
 
   decide(player, dt) {
+    if (this.columnIntercept?.act(player, dt)) return;
     const { point } = this.spider, cfg = SPIDER_AI;
     const gap = distance(point, player);
     const visible = !trace(this, point, player, .01).blocked;
@@ -239,7 +254,7 @@ export class GiantSpiderAI extends CombatEnemy {
         return;
       }
     } else this.waypoints = null;
-    const next = toward(point, this.waypoints?.[0] ?? goal, SPIDER_AI.speed * dt / 1000);
+    const next = toward(point, this.waypoints?.[0] ?? goal, this.speed * dt / 1000);
     if (distance(next, point) < .01 ||
         distance(next, player) < SPIDER_AI.bodyGap && distance(next, player) < distance(point, player)) return;
     this.moving = true;

@@ -1,8 +1,11 @@
 export const PLAYER_HEALTH_BAR_CONFIG=Object.freeze({width:38,height:4,offsetY:7});
+// Match the foreground depth used by floating combat labels.
+export const WORLD_INDICATOR_DEPTH=100000;
 
 export class PlayerHealthBar {
   constructor(player,config=PLAYER_HEALTH_BAR_CONFIG){
     this.player=player;this.scene=player.scene;this.config=config;this.current=1;this.max=1;this.visible=false;
+    this.fixedDepth=config.depth;
     this.graphics=this.scene.add.graphics().setVisible(false);
   }
 
@@ -11,6 +14,8 @@ export class PlayerHealthBar {
   }
 
   setVisible(visible){this.visible=Boolean(visible);this.graphics.setVisible(this.visible);this.updatePosition();return this;}
+
+  setDepth(depth){this.fixedDepth=depth;this.updatePosition();return this;}
 
   draw(){
     const {width,height}=this.config,ratio=Math.max(0,Math.min(1,this.current/this.max));
@@ -22,7 +27,8 @@ export class PlayerHealthBar {
 
   updatePosition(){
     if(!this.player||!this.graphics)return;
-    this.graphics.setPosition(this.player.x,this.player.y+this.config.offsetY).setDepth(this.player.y+2);
+    this.graphics.setPosition(this.player.x,this.player.y+this.config.offsetY)
+      .setDepth(this.fixedDepth??this.player.y+2);
   }
 
   destroy(){this.graphics?.destroy();this.graphics=null;this.player=null;this.scene=null;}

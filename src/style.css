@@ -357,7 +357,7 @@ body { min-height:100vh; margin:0; color:#334550; background-color:var(--page-ba
 .boss-dev-tools button { padding: 6px 4px; color: #eafaff; border: 1px solid #3d7086; border-radius: 4px; background: #102d40; cursor: pointer; font: inherit; }
 .boss-dev-tools button:disabled { opacity: .45; cursor: wait; }
 .boss-dev-tools small { display: block; min-height: 16px; margin-top: 7px; color: #9edbad; }
-.lich-dev-tools { z-index: 12100; width: 174px; padding: 8px; }
+.lich-dev-tools { z-index: 12100; width: 174px; padding: 8px; max-height: calc(100dvh - 24px); overflow-y: auto; }
 body:has(aside.boss-dev-tools) > .lich-dev-tools { right: 244px; }
 body:has(#play-area[hidden]) .lich-dev-tools { display: none; }
 .lich-dev-tools summary { color: #70dcff; font-weight: 700; cursor: pointer; }
@@ -405,6 +405,8 @@ html:is([data-page-background="ivory-atlas"],[data-page-background="sky-blueprin
 .wardrobe-world-prompt { border-color: #b08055; background: #4b2e1deb; }
 .boss-speech-prompt { min-width: 150px; max-width: 260px; padding: 10px 14px; color: #26191b; border: 2px solid #7d3440; border-radius: 9px; background: #faf5e9f5; box-shadow: 0 6px 18px #0008; font-size: 14px; }
 .boss-speech-prompt::after { position: absolute; left: 50%; top: 100%; width: 12px; height: 12px; transform: translate(-50%,-6px) rotate(45deg); border-right: 2px solid #7d3440; border-bottom: 2px solid #7d3440; background: #faf5e9; content: ""; }
+.spider-reaction-prompt { min-width: 0; padding: 3px 8px; }
+.spider-reaction-prompt::after { width: 7px; height: 7px; transform: translate(-50%,-4px) rotate(45deg); }
 .arena-crosshair { position: fixed; z-index: 9500; width: 26px; height: 26px; transform: translate(-50%,-50%); border: 1px solid #ff8f86cc; border-radius: 50%; box-shadow: 0 0 7px #ff524d66; pointer-events: none; }
 .arena-crosshair::before,.arena-crosshair::after { position: absolute; left: 50%; top: 50%; background: #ffe5e1e6; box-shadow: 0 0 4px #ff413b; content: ""; transform: translate(-50%,-50%); }
 .arena-crosshair::before { width: 2px; height: 8px; }

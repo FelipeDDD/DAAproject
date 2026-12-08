@@ -1,11 +1,23 @@
 import { boxCenter, playerBox } from '../vfx/lab/combatGeometry.js';
-import { SheetSequence } from '../vfx/lab/SheetSequence.js';
+import { preloadLabSheets, SheetSequence } from '../vfx/lab/SheetSequence.js';
+import { WORLD_INDICATOR_DEPTH } from '../ui/PlayerHealthBar.js';
 
 const dust = [
   { sheet: 'quake', at: 0, ms: 310, scale: 0.64, tint: 0xdfbb8e, fade: true },
   { sheet: 'smoke', at: 45, ms: 410, scale: 0.7, tint: 0xb9a68b, offset: [-13, -2], drift: [-10, -5], fade: true },
   { sheet: 'smoke', at: 55, ms: 390, scale: 0.58, tint: 0xd4b992, offset: [13, -3], drift: [9, -5], fade: true },
 ];
+const aerialImpact = [
+  { sheet: 'quake', at: 0, ms: 460, scale: 1.22, tint: 0xe9b68e, fade: true, floor: true },
+  { sheet: 'pfx-spawn', at: 0, ms: 390, frames: [.22, .58], scale: .86, tint: 0xeb98d0, fade: true },
+  { sheet: 'spark', at: 20, ms: 340, scale: 1.25, tint: 0xffc7ea, offset: [0, -26], fade: true },
+  { sheet: 'smoke', at: 55, ms: 525, scale: 1.15, tint: 0xb9a68b, offset: [-19, -4], drift: [-32, -12], fade: true },
+  { sheet: 'smoke', at: 72, ms: 500, scale: .96, tint: 0xd4b992, offset: [20, -3], drift: [31, -15], fade: true },
+];
+
+export function preloadSpiderAttackView(scene) {
+  preloadLabSheets(scene, import.meta.env.BASE_URL, new Set([...dust, ...aerialImpact].map(clip => clip.sheet)));
+}
 
 export class GiantSpiderAttackView {
   constructor(scene) {
@@ -13,29 +25,21 @@ export class GiantSpiderAttackView {
     this.floor = scene.add.graphics().setDepth(-0.4);
     this.effects = scene.add.graphics();
     this.webOutlines = new WeakMap();
+    this.reducedMotion = scene.game.canvas.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
 
   draw(dt, spider, player) {
     const { floor, effects } = this;
-    const { point, warning, biteWarning, lift, projectiles } = spider;
+    const { point, warning, lift, projectiles } = spider;
     floor.clear();
     effects.clear().setDepth(Math.max(player.y, ...projectiles.map(shot => shot.point.y)) + 2);
     for (const trap of spider.traps) {
       if (!this.webOutlines.has(trap)) this.webOutlines.set(trap, webOutline(trap, spider.bout.space));
       drawGroundWeb(floor, trap, this.webOutlines.get(trap));
     }
-    if (biteWarning) {
-      const { front, tip, direction } = biteWarning;
-      const { width } = spider.config.bite;
-      const active = spider.attack.phase === 'strike';
-      floor.fillStyle(0xf1ad78, active ? .22 : .12)
-        .fillRect(Math.min(front.x, tip.x) - width, front.y - width, Math.abs(tip.x - front.x) + 2 * width, 2 * width)
-        .lineStyle(2, 0xf1ad78, active ? .94 : .62)
-        .lineBetween(front.x, front.y, tip.x, tip.y)
-        .strokePoints([{ x: tip.x - direction * 10, y: tip.y - 8 },
-          tip, { x: tip.x - direction * 10, y: tip.y + 8 }]);
-    }
-    if (lift > 0 && !spider.bout.space.trace(point, point).blocked) {
+    const special = spider.deathFromAbove;
+    if (special) drawDeathFromAbove(floor, effects, special, this.reducedMotion);
+    if (!special && lift > 0 && !spider.bout.space.trace(point, point).blocked) {
       const height = lift / spider.config.jump.height;
       floor.fillStyle(0x17141c, 0.38 - height * 0.16).fillEllipse(point.x, point.y, 74 - height * 15, 23 - height * 4);
     }
@@ -44,9 +48,7 @@ export class GiantSpiderAttackView {
       const preparation = spider.attack.comboJump ? windup : 0;
       const elapsed = spider.attack.age + (spider.attack.phase === 'flight' ? preparation : 0);
       const progress = Math.min(1, elapsed / (preparation + flight));
-      floor.fillStyle(0xd67a4c, 0.08 + 0.18 * progress).fillCircle(warning.x, warning.y, radius)
-        .lineStyle(2, 0xf0ac66, 0.94).strokeCircle(warning.x, warning.y, radius)
-        .lineStyle(1, 0xffdca2, 0.6).strokeCircle(warning.x, warning.y, radius * progress);
+      drawLandingShadow(floor, warning, radius, progress);
     }
     if (spider.attack?.kind === 'barrage' && spider.attack.phase === 'windup') {
       const progress = spider.attack.age / spider.config.barrage.windup;
@@ -66,13 +68,16 @@ export class GiantSpiderAttackView {
     if (spider.impact && this.impactPoint !== spider.impact) {
       this.impactPoint = spider.impact;
       this.impactFx?.destroy();
-      this.impactFx = new SheetSequence(this.scene, dust, this.impactPoint, this.impactPoint, 1);
+      const { aerial } = this.impactPoint;
+      this.impactFx = new SheetSequence(this.scene, aerial ? aerialImpact : dust, this.impactPoint, this.impactPoint, 1);
+      this.impactDuration = aerial ? 580 : 455;
       this.impactAge = 0;
+      if (aerial && !this.reducedMotion) this.scene.cameras.main.shake(190, .0045);
     }
     if (this.impactFx) {
       this.impactFx.update(this.impactAge);
       this.impactAge += dt;
-      if (this.impactAge >= 455) {
+      if (this.impactAge >= this.impactDuration) {
         this.impactFx.destroy();
         this.impactFx = null;
       }
@@ -83,6 +88,55 @@ export class GiantSpiderAttackView {
     this.floor.destroy();
     this.effects.destroy();
     this.impactFx?.destroy();
+    if (this.impactPoint?.aerial && this.impactAge < 190 && !this.reducedMotion) this.scene.cameras.main.shakeEffect.reset();
+  }
+}
+
+function drawDeathFromAbove(floor, effects, special, reducedMotion) {
+  const { phase, progress, shadow, landing, config, drops, spider } = special;
+  if (phase === 'rise') {
+    const { x, y } = spider.point;
+    floor.fillStyle(0x17141c, .36 * (1 - progress)).fillEllipse(x, y, 78 - progress * 36, 24 - progress * 12);
+  }
+  if (phase === 'track' && shadow) drawLandingShadow(floor, shadow, config.radius, progress * .6, .86, .88);
+  if ((phase === 'locked' || phase === 'fall') && (!special.dropPoint || special.dropPoint === landing)) {
+    drawLandingShadow(floor, landing, config.radius, 1, .93, 1.4);
+    const edge = phase === 'locked' ? Math.max(.22, 1 - special.age / 320) : .30 + progress * .20;
+    floor.lineStyle(2, 0xab829c, edge * .66).strokeEllipse(landing.x, landing.y, config.radius * 2, config.radius * 1.86);
+  }
+  if (drops.length || phase === 'rise' || phase === 'fall') effects.setDepth(WORLD_INDICATOR_DEPTH - 2);
+  if (!reducedMotion && (phase === 'rise' || phase === 'fall')) {
+    const { x, y } = spider.point;
+    const drawY = y - spider.lift;
+    const trail = phase === 'rise' ? 65 * progress : -65 * progress;
+    effects.lineStyle(2, 0xe3b7ce, .28 * progress)
+      .lineBetween(x - 25, drawY - 13, x - 25, drawY - 13 + trail)
+      .lineBetween(x + 24, drawY - 17, x + 24, drawY - 17 + trail * .72);
+  }
+  for (const { target: { x, y }, height, age } of drops) {
+    const { web } = config;
+    const t = age / web.warning;
+    floor.fillStyle(0x2a2339, .34).fillEllipse(x, y, web.radius * 2, web.radius * 1.44)
+      .lineStyle(2, 0xbbabd9, .38 + t * .46).strokeEllipse(x, y, web.radius * 2, web.radius * 1.44);
+    drawWeb(floor, x, y, 5 + t * 9, 0, .64);
+    const fall = (age - (web.warning - web.fall)) / web.fall;
+    if (fall < 0) continue;
+    const drawY = y - height * (1 - fall ** 2.4);
+    effects.lineStyle(2, 0xd7b5ee, .62).lineBetween(x, drawY, x, drawY - 30 - fall * 21);
+    drawWeb(effects, x, drawY, 8 + fall * 4, fall * 1.5);
+  }
+}
+
+function drawLandingShadow(floor, { x, y }, radius, progress, squash = .59, strength = 1) {
+  const pulse = Math.sin(progress * Math.PI) ** 2;
+  const width = radius * (2.18 - progress * 0.14 + pulse * 0.1);
+  const height = width * squash;
+  const opacity = (0.84 + progress * 0.24 + pulse * 0.14) * strength;
+  // Build a feathered edge on the floor layer, including over an armed web.
+  for (let layer = 0; layer < 9; layer++) {
+    const scale = 1 - layer * 0.078;
+    floor.fillStyle(0x17141c, (0.023 + layer * 0.018) * opacity)
+      .fillEllipse(x, y, width * scale, height * scale);
   }
 }
 
@@ -116,13 +170,13 @@ function drawGroundWeb(g, area, outline) {
   g.fillStyle(color, (1 - arming) * 0.8 * fade).fillCircle(x, y, 4 + arming * 5);
 }
 
-function drawWeb(graphics, x, y, radius, angle) {
+function drawWeb(graphics, x, y, radius, angle, alpha = 1) {
   const corners = Array.from({ length: 6 }, (_, index) => {
     const phase = angle + index * Math.PI / 3;
     return { x: x + Math.cos(phase) * radius, y: y + Math.sin(phase) * radius * 0.83 };
   });
-  graphics.fillStyle(0xd3cce4, 0.22).fillPoints(corners, true)
-    .lineStyle(1.6, 0xf5ebff, 0.92).strokePoints(corners, true);
+  graphics.fillStyle(0xd3cce4, 0.22 * alpha).fillPoints(corners, true)
+    .lineStyle(1.6, 0xf5ebff, 0.92 * alpha).strokePoints(corners, true);
   for (const corner of corners) graphics.lineBetween(x, y, corner.x, corner.y);
   graphics.strokePoints(corners.map(point => ({ x: (x + point.x) / 2, y: (y + point.y) / 2 })), true);
 }

@@ -139,14 +139,14 @@ class LichCombatant extends CombatEnemy {
   }
 
   shouldEndEncounter(player, practice) {
-    const inRuinsArena=(this.nextPhase?.departure==='stephen'||this.phaseFour)&&insideStephenArena(player);
+    const inRuinsArena=(this.nextPhase?.departure==='stephen'||this.phaseFour||this.phaseFive)&&insideStephenArena(player);
     return !this.bout.playerHp || !this.bout.enemies.includes(this) ||
       (!practice && !inRuinsArena && dist(player, LICH_HOME) > LICH_COMBAT.leash);
   }
 
   adjustIncomingDamage(damage, {periodic} = {}) {
     const next = this.nextPhase;
-    if (this.phaseFour || next?.departure==='stephen') {
+    if (this.phaseFour || this.phaseFive || next?.departure==='stephen') {
       if (!periodic) this.onWardBlock?.();
       return 0;
     }
@@ -288,7 +288,7 @@ export function lichFrame(actor) {
 function updateLich(actor, player, dt) {
   const {enemy} = actor;
   actor.advanceFormation(dt, player);
-  if (dist(player, LICH_HOME)>LICH_COMBAT.leash) return;
+  if (!actor.phaseFive && dist(player, LICH_HOME)>LICH_COMBAT.leash) return;
   if (actor.attack) {
     const attack = actor.attack, cfg = LICH_COMBAT[attack.kind], clip = lichClips[attack.kind];
     if (!attack.released && lichFrame(actor)>=cfg.releaseFrame) {
@@ -309,6 +309,13 @@ function updateLich(actor, player, dt) {
   if (actor.cooldown) return;
   const distance=dist(enemy,player);
   actor.direction=facing(player.x-enemy.x,player.y-enemy.y);
+  if (actor.phaseFive) {
+    if (distance <= actor.phaseFive.config.spectralReach && actor.phaseFive.canCast(player)) {
+      startLichAttack(actor,player,'special');
+      actor.phaseFive.setSpectralDelay();
+    }
+    return;
+  }
   if(actor.phaseFour)return;
   const formation=actor.formation;
   if (formation?.batches) {
